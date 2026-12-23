@@ -5,10 +5,8 @@
   <source media="(prefers-color-scheme: light)" srcset="doc/asmgz-light.jpeg">
   <img alt="asmgz logo" src="doc/asmgz-light.jpeg" width="300">
 </picture>
-<br /><br />
 
 Tiny pure-assembly compression library
-
 <p align="center">
 <img src="https://img.shields.io/badge/Linux-FCC624?style=flat&logo=linux&logoColor=black" alt="Linux">
 <img src="https://img.shields.io/badge/macOS-3A3A3C?style=flat&logo=apple&logoColor=white" alt="macOS">
