@@ -1509,7 +1509,7 @@ Lnum1414
         ldr w4, [x20, x2, lsl #2]
         eor w3, w3, w4
         STR32 w3, x19, I_CRC
-Literal_crc_skip
+Lliteral_crc_skip
         b Ldecode_loop
 Lphi_len_extra
         mov w0, #PH_LEN_EXTRA
