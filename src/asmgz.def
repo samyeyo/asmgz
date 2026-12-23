@@ -1,0 +1,15 @@
+; asmgz
+; Copyright (c) 2027 Tine Samir
+; MIT License
+LIBRARY libasmgz
+EXPORTS
+    asmgz_deflate_init
+    asmgz_deflate_reset
+    asmgz_deflate_init_level
+    asmgz_deflate_init_format
+    asmgz_deflate
+    asmgz_inflate_init
+    asmgz_inflate_reset
+    asmgz_inflate_init_format
+    asmgz_inflate
+    asmgz_crc32_update
