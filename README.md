@@ -32,8 +32,7 @@ assembly for x86-64, i686, ARM64, and Windows.
 
 ## Features
 
-- No C wrapper, libc calls, or heap allocation. The only mutable global
-  state is a 4-byte cached CRC feature flag.
+- No C wrapper, libc calls, heap allocation, or mutable global state. Targets that detect CRC support at run time keep one 4-byte cached CRC feature flag in `.bss`.
 - Caller-owned compressor and decompressor state. The library is thread-safe
   when each stream uses its own state. Concurrent first calls use an atomic
   claim so the CRC feature check runs once.

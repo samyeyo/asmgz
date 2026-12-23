@@ -1,6 +1,6 @@
 # asmgz documentation
 
-`asmgz` is a size-first, pure-assembly compression library. It implements RFC 1951 DEFLATE with RFC 1952 gzip, RFC 1950 zlib, and raw DEFLATE framing. It has no C wrapper, no libc calls, no heap allocation, and no mutable global state apart from a 4-byte cached CRC feature flag.
+`asmgz` is a size-first, pure-assembly compression library. It implements RFC 1951 DEFLATE with RFC 1952 gzip, RFC 1950 zlib, and raw DEFLATE framing. It has no C wrapper, no libc calls, no heap allocation, and no mutable global state. Targets that detect CRC support at run time keep one 4-byte cached CRC feature flag in `.bss`.
 
 For a first example, see [tutorial.md](tutorial.md).
 
@@ -170,7 +170,7 @@ int asmgz_deflate(asmgz_deflate_state *s, const uint8_t **next_in, size_t *avail
 int asmgz_inflate_init(asmgz_inflate_state *s);
 int asmgz_inflate_reset(asmgz_inflate_state *s);
 int asmgz_inflate_init_format(asmgz_inflate_state *s, int format);
-int asmgz_inflate(asmgz_inflate_state *s, const uint8_t **next_in, size_t *avail_in, int8_t **next_out, size_t *avail_out);
+int asmgz_inflate(asmgz_inflate_state *s, const uint8_t **next_in, size_t *avail_in, uint8_t **next_out, size_t *avail_out);
 
 uint32_t asmgz_crc32_update(uint32_t crc, const uint8_t *data, size_t len);
 ```
@@ -189,7 +189,7 @@ uint32_t asmgz_crc32_update(uint32_t crc, const uint8_t *data, size_t len);
 
 ### Caller-owned state
 
-Stream state is caller-owned. There is no heap allocation. The only `.bss` data is a 4-byte cached CRC feature flag shared by all streams.
+Stream state is caller-owned. There is no heap allocation. Targets that detect CRC support at run time keep one 4-byte cached CRC feature flag in `.bss`. macOS and iOS ARM64 always use PMULL, and fallback builds have no detection code, so they have no flag.
 
 - `asmgz_deflate_state`: 207,240 bytes on 64-bit targets, 207,224 bytes on `linux-i686` and `win32`.
 - `asmgz_inflate_state`: 35,448 bytes on 64-bit targets, 35,428 bytes on `linux-i686` and `win32`.
@@ -220,7 +220,8 @@ CRC-32 uses polynomial `0xEDB88320`. The `CRC32` instruction computes CRC-32C, s
 |---|---|---|
 | `linux-x86_64` | PCLMULQDQ | CPUID leaf 1, ECX bit 1 |
 | `linux-i686` | PCLMULQDQ + SSE2 | CPUID leaf 1, ECX bit 1 and EDX bit 26 |
-| `win64`, `win32` | PCLMULQDQ | CPUID leaf 1, ECX bit 1 |
+| `win64` | PCLMULQDQ | CPUID leaf 1, ECX bit 1 |
+| `win32` | PCLMULQDQ + SSE2 | CPUID leaf 1, ECX bit 1 and EDX bit 26 |
 | `linux-arm64` | ARMv8 PMULL | PMULL bit in `AT_HWCAP` |
 | `macos-arm64` | ARMv8 PMULL | Always enabled |
 | `ios-arm64` | ARMv8 PMULL | Always enabled |
@@ -252,7 +253,7 @@ Each target has one internal `asmgz_adler32_update` helper in its `crc` module. 
 
 ## Tests and benchmark
 
-`tests/test_asmgz.c` compares every stream path against zlib at run time. It loads `libz.so.1` on Linux, `libz.1.dylib` on macOS and iOS, and `zlib1.dll` (or `libz.dll`, `zlib.dll`, `libz-1.dll`) on Windows. See [Differential tests] (#differential-tests) for build and run commands on each target.
+`tests/test_asmgz.c` compares every stream path against zlib at run time. It loads `libz.so.1` on Linux, `libz.1.dylib` on macOS and iOS, and `zlib1.dll` (or `libz.dll`, `zlib.dll`, `libz-1.dll`) on Windows.
 
 Run `./tests/bench.sh` on Linux x86-64 to download and build zlib 1.3.1 and miniz 3.0.2, then print an encode and decode comparison table.
 
@@ -270,7 +271,7 @@ The `src/win64/` GNU-syntax `.s` sources (LLVM and MinGW) and MASM `.asm` source
 
 The `src/win32/` GNU-syntax `.s` sources (LLVM and MinGW) and MASM `.asm` sources (MSVC `ml.exe /coff`) use x86 cdecl with leading-underscore global symbols (`_asmgz_deflate`, and so on). The public exports use undecorated names from `src/asmgz.def`. `src/win32/macros.inc` loads table addresses with `mov reg, offset symbol`; the x86 DLL therefore has a `.reloc` section and PE base relocations for those addresses. `asmgz_crc_pclmul` saves and restores `XMM6` and `XMM7`, which are nonvolatile in the Windows x86 ABI. The deflate helper frame is 4080 bytes, below the 4096-byte stack-probe threshold.
 
-The `src/winarm64/` sources use MSVC ARMASM syntax with the Windows ARM64 ABI: arguments in `x0`-`x7`, preserved `x19`-`x29`, a 16-byte-aligned stack, and the frame pointer in `x29`. They are assembled only with `armasm64.exe` and linked with `lib.exe` and `link.exe /machine:arm64`. The DLL imports nothing, has `.text`, `.rdata` (which contains the `.xdata` unwind records), and `.pdata` sections, and exports only the ten names from `src/asmgz.def`. Unwind data covers all 14 stack functions, and `asmgz_dyn_make_lens` probes its 4,144-byte frame in 4 KiB steps.s
+The `src/winarm64/` sources use MSVC ARMASM syntax with the Windows ARM64 ABI: arguments in `x0`-`x7`, preserved `x19`-`x29`, a 16-byte-aligned stack, and the frame pointer in `x29`. They are assembled only with `armasm64.exe` and linked with `lib.exe` and `link.exe /machine:arm64`. The DLL imports nothing, has `.text`, `.rdata` (which contains the `.xdata` unwind records), and `.pdata` sections, and exports only the ten names from `src/asmgz.def`. Unwind data covers all 14 stack functions, and `asmgz_dyn_make_lens` probes its 4,144-byte frame in 4 KiB steps.
 
 ## Speed notes
 

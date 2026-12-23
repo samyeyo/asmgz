@@ -23,7 +23,7 @@ Run the script for your shell. It autodetects the host target and a C compiler t
 build.bat
 ```
 
-Pass options to select a target or tool set manually :
+Pass options to select a target or tool set manually:
 
 ```sh
 ./build.sh --target=linux-x86_64
@@ -50,7 +50,7 @@ Use `--fallback` to force the byte-table CRC path, for example `build.bat --targ
 
 ## 3. Include the header
 
-The public header is `src/asmgz.h`. Pass `-Isrc` when you compile your program, or any current user/system include path :
+The public header is `src/asmgz.h`. Pass `-Isrc` when you compile your program, or any current user/system include path:
 
 ```c
 #include "asmgz.h"
@@ -59,7 +59,7 @@ The public header is `src/asmgz.h`. Pass `-Isrc` when you compile your program, 
 The state structures are large. Allocate them as `static` objects or on the heap. Do not put them on a small stack.
 
 - `asmgz_deflate_state` is 207,240 bytes on 64-bit targets.
-- `asmgz_inflate_state` is 35,440 bytes on 64-bit targets.
+- `asmgz_inflate_state` is 35,448 bytes on 64-bit targets.
 
 ## 4. Compress data
 
@@ -247,7 +247,7 @@ cc -Os -Isrc -o test_asmgz tests/test_asmgz.c build/linux-x86_64/libasmgz.a -ldl
 ./test_asmgz
 ```
 
-To test the byte-table CRC path, repeat the steps after `./build.sh --fallback`. The test program loads `libz.so.1`, `libz.1.dylib` (on macOS and iOS), or `zlib1.dll` at run time. No zlib header is needed. For iOS, the iPhoneOS SDK and simulator test steps are in `README.md`.
+To test the byte-table CRC path, repeat the steps after `./build.sh --fallback`. The test program loads `libz.so.1`, `libz.1.dylib` (on macOS and iOS), or `zlib1.dll` at run time. No zlib header is needed.
 
 ## 9. Common problems
 
