@@ -1,0 +1,27 @@
+# Build outputs
+build/
+
+# Object and library files
+*.o
+*.obj
+*.a
+*.so
+*.dylib
+*.dll
+*.dll.a
+*.exp
+*.lib
+
+# MSVC generated files
+*.pdb
+*.ilk
+*.idb
+*.res
+
+# Local programs
+*.exe
+compress
+decompress
+
+# OS files
+.DS_Store
