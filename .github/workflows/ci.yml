@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            runner: ubuntu-latest
+          - target: linux-arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: ./build.sh --target=${{ matrix.target }}
+
+      - name: Build examples
+        run: |
+          cc -Os -Isrc examples/compress.c build/${{ matrix.target }}/libasmgz.a -o build/compress
+          cc -Os -Isrc examples/decompress.c build/${{ matrix.target }}/libasmgz.a -o build/decompress
+
+      - name: Run tests
+        run: |
+          cc -Os -Isrc tests/test_asmgz.c build/${{ matrix.target }}/libasmgz.a -ldl -o build/test_asmgz
+          ./build/test_asmgz
+
+      - name: Run fallback build tests
+        run: |
+          ./build.sh --target=${{ matrix.target }} --fallback
+          cc -Os -Isrc tests/test_asmgz.c build/${{ matrix.target }}/libasmgz.a -ldl -o build/test_asmgz_fallback
+          ./build/test_asmgz_fallback
+
+  linux-i686:
+    name: Linux x86 32-bit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install 32-bit tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-multilib lib32z1
+
+      - name: Build
+        run: ./build.sh --target=linux-i686
+
+      - name: Run tests
+        run: |
+          cc -m32 -Os -Isrc tests/test_asmgz.c build/linux-i686/libasmgz.a -ldl -o build/test_asmgz
+          ./build/test_asmgz
+
+  macos:
+    name: macOS ARM64
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: ./build.sh --target=macos-arm64
+
+      - name: Run tests
+        run: |
+          cc -Os -Isrc tests/test_asmgz.c build/macos-arm64/libasmgz.a -o build/test_asmgz
+          ./build/test_asmgz
+
+  windows:
+    name: Windows x64
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Build zlib for the tests
+        shell: cmd
+        run: |
+          curl -L -o zlib.tar.gz https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz
+          tar -xf zlib.tar.gz
+          cmake -S zlib-1.3.1 -B zbuild -DZLIB_BUILD_EXAMPLES=OFF -DBUILD_SHARED_LIBS=ON
+          cmake --build zbuild --config Release
+
+      - name: Build
+        shell: cmd
+        run: build.bat --target=win64 --toolchain=msvc
+
+      - name: Run tests
+        shell: cmd
+        run: |
+          copy zbuild\Release\zlib1.dll .
+          cl /nologo /O2 /std:c11 /Isrc tests\test_asmgz.c build\win64\libasmgz.a /Fe:test_asmgz.exe
+          test_asmgz.exe
