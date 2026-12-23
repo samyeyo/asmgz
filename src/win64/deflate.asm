@@ -557,7 +557,7 @@ L_dp_count_loop:
     cmp r13d, r14d
     jae L_dp_count_tail
     mov eax, dword ptr [rbx + r13 + D_WINDOW]
-    imul eax, eax, 85ebca6bh
+    imul eax, eax, -7A143595h
     shr eax, 20
     lea rdx, [rbx + r13 + D_WINDOW]
     test edi, edi
@@ -627,7 +627,7 @@ L_dp_len_ok:
     cmp r10d, r14d
     jae L_dp_emit_match
     mov r8d, dword ptr [rbx + r10 + D_WINDOW]
-    imul r8d, r8d, 85ebca6bh
+    imul r8d, r8d, -7A143595h
     shr r8d, 20
     movzx r11d, word ptr [rbx + r8*2 + D_HEAD]
     cmp r11d, 0ffffh
@@ -695,7 +695,7 @@ L_dp_emit_match:
     jae L_dp_ins_done
 L_dp_emit_hash_loop:
     mov r8d, dword ptr [rsi + rcx]
-    imul r8d, r8d, 85ebca6bh
+    imul r8d, r8d, -7A143595h
     shr r8d, 20
     mov word ptr [rbx + r8*2 + D_HEAD], cx
     inc ecx

@@ -593,7 +593,7 @@ L_dp_count_loop:
     cmp eax, dword ptr [esp + 12]
     jae L_dp_count_tail
     mov edx, dword ptr [ebx + eax + D_WINDOW]
-    imul edx, edx, 85ebca6bh
+    imul edx, edx, -7A143595h
     shr edx, 20
     lea edi, [ebx + eax + D_WINDOW]
     mov ecx, dword ptr [esp + 16]
@@ -671,7 +671,7 @@ L_dp_len_ok:
     cmp edx, dword ptr [esp + 12]
     jae L_dp_emit_ready
     mov eax, dword ptr [ebx + edx + D_WINDOW]
-    imul eax, eax, 85ebca6bh
+    imul eax, eax, -7A143595h
     shr eax, 20
     movzx eax, word ptr [ebx + eax*2 + D_HEAD]
     cmp eax, 0ffffh
@@ -750,7 +750,7 @@ L_dp_emit_ready:
     jae L_dp_ins_done
 L_dp_emit_hash_loop:
     mov eax, dword ptr [esi + ecx]
-    imul eax, eax, 85ebca6bh
+    imul eax, eax, -7A143595h
     shr eax, 20
     mov word ptr [ebx + eax*2 + D_HEAD], cx
     inc ecx
