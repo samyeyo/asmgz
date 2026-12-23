@@ -16,7 +16,7 @@
 #include "asmgz.h"
 
 /* -----| check the public state ABI */
-#if defined(__i386__)
+#if defined(__i386__) || defined(_M_IX86)
 #if defined(_WIN32)
 _Static_assert(sizeof(asmgz_deflate_state) == 207224, "deflate state ABI");
 #else
