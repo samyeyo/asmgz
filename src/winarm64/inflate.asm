@@ -894,6 +894,7 @@ Lphi_fhcrc_hi
         and w1, w1, #0xffff
         cmp w0, w1
         bne Linf_err_header
+        b Lheader_done
 Lphi_zstart
         mov w0, #2
         STR32 w0, x19, I_HDR_LEFT
