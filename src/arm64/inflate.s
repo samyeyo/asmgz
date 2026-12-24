@@ -1361,9 +1361,10 @@ SYM(asmgz_inflate):
     LDR32 w27, x19, I_WPOS
     LDR32 w28, x19, I_WINDOW_FILLED
     LDR32 w8, x19, I_TOTAL_OUT
-    LDR32 w9, x19, I_CRC
     ADD_OFF x15, x19, I_LIT_TAB
+    ADD_OFF x17, x19, I_DIST_TAB
     ADD_OFF x14, x19, I_WINDOW
+    mov x13, x23
 .Lfast_loop:
     cmp w26, #15
     b.hs .Lfast_have
@@ -1400,61 +1401,359 @@ SYM(asmgz_inflate):
     lsr w25, w25, w11
     sub w26, w26, w11
     cmp w10, #256
-    b.hs .Lfast_nonlit
+    b.hs .Lfast_match
     cbz x24, .Lfast_need_out
     strb w10, [x23], #1
     sub x24, x24, #1
-    strb w10, [x14, x27]
-    add w27, w27, #1
-    and w27, w27, #32767
     add w8, w8, #1
-    cmp w28, #32768
-    b.hs 1f
-    add w28, w28, #1
-1:
-    LDR32 w11, x19, I_FORMAT
-    cbnz w11, .Lfast_no_crc
-    and w11, w10, #255
-    eor w11, w11, w9
-    and w11, w11, #255
-    lsr w9, w9, #8
-    ldr w12, [x20, x11, lsl #2]
-    eor w9, w9, w12
-.Lfast_no_crc:
     b .Lfast_loop
+.Lfast_match:
+    cmp w10, #285
+    b.hi .Lfast_sym_slow
+    cmp w10, #256
+    b.eq .Lfast_sym_slow
+    str w10, [sp, #100]
+    sub w9, w10, #257
+    LOAD_ADDR x11, asmgz_len_base
+    ldrh w12, [x11, x9, lsl #1]
+    LOAD_ADDR x11, asmgz_len_ebits
+    ldrb w11, [x11, x9]
+    mov w9, w12
+    cbz w11, .Lfm_len_no_extra
+    mov w12, w11
+.Lfm_len_refill:
+    cmp w26, w12
+    b.hs .Lfm_len_refilled
+    cmp x22, #2
+    b.lo .Lfm_len_rbyte
+    ldrh w10, [x21]
+    add x21, x21, #2
+    sub x22, x22, #2
+    lsl w10, w10, w26
+    orr w25, w25, w10
+    add w26, w26, #16
+    b .Lfm_len_refill
+.Lfm_len_rbyte:
+    cbz x22, .Lfm_fb_len_extra
+    ldrb w10, [x21], #1
+    sub x22, x22, #1
+    lsl w10, w10, w26
+    orr w25, w25, w10
+    add w26, w26, #8
+    b .Lfm_len_refill
+.Lfm_len_refilled:
+    mov w10, #1
+    lsl w10, w10, w12
+    sub w10, w10, #1
+    and w10, w10, w25
+    lsr w25, w25, w12
+    sub w26, w26, w12
+    add w10, w10, w9
+    b .Lfm_len_have
+.Lfm_len_no_extra:
+    mov w10, w9
+.Lfm_len_have:
+    str w10, [sp, #96]
+    mov w12, #15
+.Lfm_dist_refill:
+    cmp w26, w12
+    b.hs .Lfm_dist_ready
+    cmp x22, #2
+    b.lo .Lfm_dist_rbyte
+    ldrh w10, [x21]
+    add x21, x21, #2
+    sub x22, x22, #2
+    lsl w10, w10, w26
+    orr w25, w25, w10
+    add w26, w26, #16
+    b .Lfm_dist_refill
+.Lfm_dist_rbyte:
+    cbz x22, .Lfm_fb_dist_sym
+    ldrb w10, [x21], #1
+    sub x22, x22, #1
+    lsl w10, w10, w26
+    orr w25, w25, w10
+    add w26, w26, #8
+    b .Lfm_dist_refill
+.Lfm_dist_ready:
+    and w10, w25, #255
+    ldrh w11, [x17, x10, lsl #1]
+    cbz w11, .Lfm_fb_dist_sym
+    mov w10, w11
+    and w10, w10, #511
+    lsr w11, w11, #9
+    lsr w25, w25, w11
+    sub w26, w26, w11
+    cmp w10, #29
+    b.hi .Lfm_err_format
+    str w10, [sp, #104]
+    LOAD_ADDR x11, asmgz_dist_base
+    ldrh w12, [x11, x10, lsl #1]
+    LOAD_ADDR x11, asmgz_dist_ebits
+    ldrb w11, [x11, x10]
+    mov w9, w12
+    cbz w11, .Lfm_dist_no_extra
+    mov w12, w11
+.Lfm_dextra_refill:
+    cmp w26, w12
+    b.hs .Lfm_dextra_refilled
+    cmp x22, #2
+    b.lo .Lfm_dextra_rbyte
+    ldrh w10, [x21]
+    add x21, x21, #2
+    sub x22, x22, #2
+    lsl w10, w10, w26
+    orr w25, w25, w10
+    add w26, w26, #16
+    b .Lfm_dextra_refill
+.Lfm_dextra_rbyte:
+    cbz x22, .Lfm_fb_dist_extra
+    ldrb w10, [x21], #1
+    sub x22, x22, #1
+    lsl w10, w10, w26
+    orr w25, w25, w10
+    add w26, w26, #8
+    b .Lfm_dextra_refill
+.Lfm_dextra_refilled:
+    mov w10, #1
+    lsl w10, w10, w12
+    sub w10, w10, #1
+    and w10, w10, w25
+    lsr w25, w25, w12
+    sub w26, w26, w12
+    add w10, w10, w9
+    b .Lfm_dist_have
+.Lfm_dist_no_extra:
+    mov w10, w9
+.Lfm_dist_have:
+    cbz w10, .Lfm_err_format
+    cmp w10, #32768
+    b.hi .Lfm_err_format
+    sub x9, x23, x13
+    mov w11, w28
+    add x11, x9, x11
+    mov w12, w10
+    cmp x12, x11
+    b.hi .Lfm_err_format
+    str w10, [sp, #108]
+    ldr w11, [sp, #96]
+    cmp x11, x24
+    b.hi .Lfm_fb_copy_match
+    sub x9, x23, x13
+    ldr w10, [sp, #108]
+    cmp x10, x9
+    b.ls .Lfm_copy_output
+    sub x11, x10, x9
+    mov w12, w27
+    sub w12, w12, w11
+    and w12, w12, #32767
+    str w12, [sp, #116]
+    ldr w12, [sp, #96]
+    cmp x11, x12
+    csel x11, x11, x12, lo
+    str w11, [sp, #112]
+    ldr w12, [sp, #96]
+    sub w12, w12, w11
+    str w12, [sp, #120]
+.Lfm_wloop:
+    ldr w11, [sp, #112]
+    cbz w11, .Lfm_wdone
+    ldr w12, [sp, #116]
+    ldrb w10, [x14, x12]
+    strb w10, [x23], #1
+    add w12, w12, #1
+    and w12, w12, #32767
+    str w12, [sp, #116]
+    sub w11, w11, #1
+    str w11, [sp, #112]
+    b .Lfm_wloop
+.Lfm_wdone:
+    ldr w12, [sp, #120]
+    cbz w12, .Lfm_match_done
+    ldr w10, [sp, #108]
+    sub x16, x23, x10
+    b .Lfm_copy_start
+.Lfm_copy_output:
+    ldr w12, [sp, #96]
+    ldr w10, [sp, #108]
+    sub x16, x23, x10
+.Lfm_copy_start:
+    ldr w10, [sp, #108]
+    cmp w10, #8
+    b.lo .Lfm_cp_byte
+.Lfm_cp_qword:
+    cmp x12, #8
+    b.lo .Lfm_cp_tail
+    ldr x9, [x16]
+    str x9, [x23]
+    add x16, x16, #8
+    add x23, x23, #8
+    sub x12, x12, #8
+    b .Lfm_cp_qword
+.Lfm_cp_tail:
+    cbz x12, .Lfm_match_done
+.Lfm_cp_tail_byte:
+    ldrb w11, [x16], #1
+    strb w11, [x23], #1
+    sub x12, x12, #1
+    b.ne .Lfm_cp_tail_byte
+    b .Lfm_match_done
+.Lfm_cp_byte:
+    cbz x12, .Lfm_match_done
+.Lfm_cp_byte_loop:
+    ldrb w11, [x16], #1
+    strb w11, [x23], #1
+    sub x12, x12, #1
+    b.ne .Lfm_cp_byte_loop
+.Lfm_match_done:
+    ldr w9, [sp, #96]
+    sub x24, x24, x9
+    add w8, w8, w9
+    b .Lfast_loop
+.Lfm_fb_len_extra:
+    ldr w10, [sp, #100]
+    STR32 w10, x19, I_CUR_SYM
+    mov w10, #PH_LEN_EXTRA
+    STR32 w10, x19, I_PHASE
+    bl .Lfast_sync
+    b .Linf_dispatch
+.Lfm_fb_dist_sym:
+    ldr w10, [sp, #96]
+    STR32 w10, x19, I_MATCH_LEN
+    mov w10, #PH_DIST_SYM
+    STR32 w10, x19, I_PHASE
+    bl .Lfast_sync
+    b .Linf_dispatch
+.Lfm_fb_dist_extra:
+    ldr w10, [sp, #96]
+    STR32 w10, x19, I_MATCH_LEN
+    ldr w10, [sp, #104]
+    STR32 w10, x19, I_CUR_SYM
+    mov w10, #PH_DIST_EXTRA
+    STR32 w10, x19, I_PHASE
+    bl .Lfast_sync
+    b .Linf_dispatch
+.Lfm_fb_copy_match:
+    ldr w10, [sp, #96]
+    STR32 w10, x19, I_MATCH_LEN
+    ldr w10, [sp, #108]
+    STR32 w10, x19, I_MATCH_DIST
+    mov w10, #PH_COPY_MATCH
+    STR32 w10, x19, I_PHASE
+    bl .Lfast_sync
+    b .Linf_dispatch
+.Lfm_err_format:
+    bl .Lfast_sync
+    b .Linf_err_format
+.Lfast_sym_slow:
+    STR32 w10, x19, I_CUR_SYM
+    bl .Lfast_sync
+    LDR32 w0, x19, I_CUR_SYM
+    mov w10, #PH_DECODE_SYM
+    STR32 w10, x19, I_PHASE
+    b .Ldecode_nonlit
 .Lfast_sync:
+    str x30, [sp, #168]
     STR32 w25, x19, I_BITBUF
     STR32 w26, x19, I_BITCNT
     STR64 x21, x19, I_INPTR
     STR64 x22, x19, I_INLEFT
     STR64 x23, x19, I_OUTPTR
     STR64 x24, x19, I_OUTLEFT
+    STR32 w8, x19, I_TOTAL_OUT
+    sub x9, x23, x13
+    cbz x9, .Lfsync_win_done
+    cmp x9, #32768
+    b.lo .Lfsync_win_partial
+    sub x10, x23, #32768
+    mov x16, x14
+    mov w17, #4096
+.Lfsync_full_loop:
+    ldr x12, [x10], #8
+    str x12, [x16], #8
+    subs w17, w17, #1
+    b.ne .Lfsync_full_loop
+    mov w27, #0
+    mov w28, #32768
+    b .Lfsync_win_done
+.Lfsync_win_partial:
+    mov x10, x13
+    mov w11, w27
+    mov x16, x9
+.Lfsync_win_loop:
+    cbz x16, .Lfsync_win_partial_done
+    mov w12, #32768
+    sub w12, w12, w11
+    cmp x16, x12
+    csel x12, x16, x12, lo
+    add x17, x14, x11
+    mov x0, x12
+.Lfsync_copy_q:
+    cmp x0, #8
+    b.lo .Lfsync_copy_tail
+    ldr x1, [x10]
+    str x1, [x17]
+    add x10, x10, #8
+    add x17, x17, #8
+    sub x0, x0, #8
+    b .Lfsync_copy_q
+.Lfsync_copy_tail:
+    cbz x0, .Lfsync_copy_done
+.Lfsync_copy_tail_loop:
+    ldrb w1, [x10], #1
+    strb w1, [x17], #1
+    sub x0, x0, #1
+    b.ne .Lfsync_copy_tail_loop
+.Lfsync_copy_done:
+    sub x16, x16, x12
+    add w11, w11, w12
+    and w11, w11, #32767
+    b .Lfsync_win_loop
+.Lfsync_win_partial_done:
+    mov w27, w11
+    LDR64 x9, x19, I_OUTPTR
+    sub x9, x9, x13
+    mov w12, w28
+    add x9, x9, x12
+    mov w12, #32768
+    cmp x9, x12
+    csel x9, x9, x12, lo
+    mov w28, w9
+.Lfsync_win_done:
+    LDR32 w9, x19, I_FORMAT
+    cbnz w9, .Lfsync_crc_done
+    LDR64 x2, x19, I_OUTPTR
+    sub x2, x2, x13
+    cbz x2, .Lfsync_crc_done
+    mov x1, x13
+    LDR32 w0, x19, I_CRC
+    LDR32 w9, x19, I_FLAGS
+    tst w9, #0x100
+    b.ne .Lfsync_crc_pclmul
+    bl SYM(asmgz_crc_raw)
+    b .Lfsync_crc_store
+.Lfsync_crc_pclmul:
+    bl SYM(asmgz_crc_pclmul)
+.Lfsync_crc_store:
+    STR32 w0, x19, I_CRC
+.Lfsync_crc_done:
     STR32 w27, x19, I_WPOS
     STR32 w28, x19, I_WINDOW_FILLED
-    STR32 w8, x19, I_TOTAL_OUT
-    STR32 w9, x19, I_CRC
+    ldr x30, [sp, #168]
     ret
 .Lfast_need_in:
     bl .Lfast_sync
     b .Linf_need_in
 .Lfast_need_out:
-    bl .Lfast_sync
     STR32 w10, x19, I_CUR_SYM
+    bl .Lfast_sync
     mov w0, #PH_EMIT_LIT
     STR32 w0, x19, I_PHASE
     b .Linf_need_out
-.Lfast_nonlit:
-    bl .Lfast_sync
-    mov w0, #PH_DECODE_SYM
-    STR32 w0, x19, I_PHASE
-    mov w0, w10
-    b .Ldecode_nonlit
 .Lfast_slow:
     bl .Lfast_sync
     mov w0, #PH_DECODE_SYM
     STR32 w0, x19, I_PHASE
-    b .Ldecode_slow_entry
-
 .Ldecode_slow_entry:
     mov x0, x19
     ADD_OFF x1, x19, I_LIT_COUNT

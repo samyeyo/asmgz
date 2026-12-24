@@ -1228,7 +1228,7 @@ asmgz_inflate:
     mov r12d, dword ptr [rbx + I_WPOS]
     mov r13d, dword ptr [rbx + I_WINDOW_FILLED]
     mov r14d, dword ptr [rbx + I_TOTAL_OUT]
-    mov r15d, dword ptr [rbx + I_CRC]
+    mov r15, rsi
 .Lfast_loop:
     cmp r11d, 15
     jae .Lfast_have
@@ -1270,26 +1270,297 @@ asmgz_inflate:
     shr r10d, cl
     sub r11d, ecx
     cmp eax, 256
-    jae .Lfast_nonlit
+    jae .Lfast_match
     test rdi, rdi
     jz .Lfast_need_out
     mov byte ptr [rsi], al
     inc rsi
     dec rdi
-    mov byte ptr [rbx + r12 + I_WINDOW], al
-    inc r12d
-    and r12d, 32767
     inc r14d
-    cmp r13d, 32768
-    adc r13d, 0
-    movzx edx, al
-    cmp dword ptr [rbx + I_FORMAT], FMT_GZIP
-    jne .Lfast_no_crc
-    xor dl, r15b
-    shr r15d, 8
-    xor r15d, dword ptr [rbp + rdx*4]
-.Lfast_no_crc:
     jmp .Lfast_loop
+.Lfast_match:
+    cmp eax, 285
+    ja .Lfast_sym_slow
+    cmp eax, 256
+    je .Lfast_sym_slow
+    mov dword ptr [rsp + 4], eax
+    sub eax, 257
+    lea rcx, [rip + asmgz_len_base]
+    movzx edx, word ptr [rcx + rax*2]
+    lea rcx, [rip + asmgz_len_ebits]
+    movzx ecx, byte ptr [rcx + rax]
+    mov dword ptr [rsp + 0], edx
+    test ecx, ecx
+    jz .Lm_len_no_extra
+    mov edx, ecx
+.Lm_len_refill:
+    cmp r11d, edx
+    jae .Lm_len_refilled
+    cmp r9, 2
+    jb .Lm_len_rbyte
+    movzx eax, word ptr [r8]
+    add r8, 2
+    sub r9, 2
+    mov ecx, r11d
+    shl eax, cl
+    or r10d, eax
+    add r11d, 16
+    jmp .Lm_len_refill
+.Lm_len_rbyte:
+    test r9, r9
+    jz .Lm_fb_len_extra
+    movzx eax, byte ptr [r8]
+    inc r8
+    dec r9
+    mov ecx, r11d
+    shl eax, cl
+    or r10d, eax
+    add r11d, 8
+    jmp .Lm_len_refill
+.Lm_len_refilled:
+    mov eax, 1
+    mov ecx, edx
+    shl eax, cl
+    dec eax
+    and eax, r10d
+    shr r10d, cl
+    sub r11d, edx
+    add eax, dword ptr [rsp + 0]
+    jmp .Lm_len_have
+.Lm_len_no_extra:
+    mov eax, dword ptr [rsp + 0]
+.Lm_len_have:
+    mov dword ptr [rsp + 8], eax
+    mov edx, 15
+.Lm_dist_refill:
+    cmp r11d, edx
+    jae .Lm_dist_ready
+    cmp r9, 2
+    jb .Lm_dist_rbyte
+    movzx eax, word ptr [r8]
+    add r8, 2
+    sub r9, 2
+    mov ecx, r11d
+    shl eax, cl
+    or r10d, eax
+    add r11d, 16
+    jmp .Lm_dist_refill
+.Lm_dist_rbyte:
+    test r9, r9
+    jz .Lm_fb_dist_sym
+    movzx eax, byte ptr [r8]
+    inc r8
+    dec r9
+    mov ecx, r11d
+    shl eax, cl
+    or r10d, eax
+    add r11d, 8
+    jmp .Lm_dist_refill
+.Lm_dist_ready:
+    mov eax, r10d
+    and eax, 255
+    movzx ecx, word ptr [rbx + rax*2 + I_DIST_TAB]
+    test ecx, ecx
+    jz .Lm_fb_dist_sym
+    mov eax, ecx
+    and eax, 511
+    shr ecx, 9
+    shr r10d, cl
+    sub r11d, ecx
+    cmp eax, 29
+    ja .Lm_err_format
+    mov dword ptr [rsp + 12], eax
+    lea rcx, [rip + asmgz_dist_base]
+    movzx edx, word ptr [rcx + rax*2]
+    lea rcx, [rip + asmgz_dist_ebits]
+    movzx ecx, byte ptr [rcx + rax]
+    mov dword ptr [rsp + 0], edx
+    test ecx, ecx
+    jz .Lm_dist_no_extra
+    mov edx, ecx
+.Lm_dextra_refill:
+    cmp r11d, edx
+    jae .Lm_dextra_ready
+    cmp r9, 2
+    jb .Lm_dextra_rbyte
+    movzx eax, word ptr [r8]
+    add r8, 2
+    sub r9, 2
+    mov ecx, r11d
+    shl eax, cl
+    or r10d, eax
+    add r11d, 16
+    jmp .Lm_dextra_refill
+.Lm_dextra_rbyte:
+    test r9, r9
+    jz .Lm_fb_dist_extra
+    movzx eax, byte ptr [r8]
+    inc r8
+    dec r9
+    mov ecx, r11d
+    shl eax, cl
+    or r10d, eax
+    add r11d, 8
+    jmp .Lm_dextra_refill
+.Lm_dextra_ready:
+    mov eax, 1
+    mov ecx, edx
+    shl eax, cl
+    dec eax
+    and eax, r10d
+    shr r10d, cl
+    sub r11d, edx
+    add eax, dword ptr [rsp + 0]
+    jmp .Lm_dist_have
+.Lm_dist_no_extra:
+    mov eax, dword ptr [rsp + 0]
+.Lm_dist_have:
+    mov edx, eax
+    test edx, edx
+    jz .Lm_err_format
+    cmp edx, 32768
+    ja .Lm_err_format
+    mov rax, rsi
+    sub rax, r15
+    mov ecx, r13d
+    add rax, rcx
+    cmp rdx, rax
+    ja .Lm_err_format
+    mov dword ptr [rsp + 16], edx
+    mov ecx, dword ptr [rsp + 8]
+    cmp rcx, rdi
+    ja .Lm_fb_copy_match
+    mov rdx, rsi
+    sub rdx, r15
+    mov eax, dword ptr [rsp + 16]
+    cmp rax, rdx
+    jbe .Lm_copy_output
+    sub rax, rdx
+    mov edx, r12d
+    sub edx, eax
+    and edx, 32767
+    mov dword ptr [rsp + 20], edx
+    mov ecx, dword ptr [rsp + 8]
+    cmp rax, rcx
+    cmova rax, rcx
+    mov dword ptr [rsp + 24], eax
+    mov edx, dword ptr [rsp + 8]
+    sub edx, eax
+    mov dword ptr [rsp + 0], edx
+.Lm_wloop:
+    mov ecx, dword ptr [rsp + 24]
+    test ecx, ecx
+    jz .Lm_wdone
+    mov eax, dword ptr [rsp + 20]
+    movzx edx, byte ptr [rbx + rax + I_WINDOW]
+    mov byte ptr [rsi], dl
+    inc rsi
+    inc eax
+    and eax, 32767
+    mov dword ptr [rsp + 20], eax
+    dec ecx
+    mov dword ptr [rsp + 24], ecx
+    jmp .Lm_wloop
+.Lm_wdone:
+    mov edx, dword ptr [rsp + 0]
+    test edx, edx
+    jz .Lm_match_done
+    mov eax, dword ptr [rsp + 16]
+    mov rcx, rsi
+    sub rcx, rax
+    jmp .Lm_copy_start
+.Lm_copy_output:
+    mov edx, dword ptr [rsp + 8]
+    mov eax, dword ptr [rsp + 16]
+    mov rcx, rsi
+    sub rcx, rax
+.Lm_copy_start:
+    mov eax, dword ptr [rsp + 16]
+    cmp eax, 8
+    jb .Lm_cp_byte
+.Lm_cp_qword:
+    cmp edx, 8
+    jb .Lm_cp_tail
+    mov rax, qword ptr [rcx]
+    mov qword ptr [rsi], rax
+    add rcx, 8
+    add rsi, 8
+    sub edx, 8
+    jmp .Lm_cp_qword
+.Lm_cp_tail:
+    test edx, edx
+    jz .Lm_match_done
+.Lm_cp_tail_byte:
+    mov al, byte ptr [rcx]
+    mov byte ptr [rsi], al
+    inc rcx
+    inc rsi
+    dec edx
+    jnz .Lm_cp_tail_byte
+    jmp .Lm_match_done
+.Lm_cp_byte:
+    test edx, edx
+    jz .Lm_match_done
+    mov al, byte ptr [rcx]
+    mov byte ptr [rsi], al
+    inc rcx
+    inc rsi
+    dec edx
+    jmp .Lm_cp_byte
+.Lm_match_done:
+    mov eax, dword ptr [rsp + 8]
+    sub rdi, rax
+    add r14d, eax
+    jmp .Lfast_loop
+.Lm_fb_len_extra:
+    mov eax, dword ptr [rsp + 4]
+    mov dword ptr [rbx + I_CUR_SYM], eax
+    mov dword ptr [rbx + I_PHASE], PH_LEN_EXTRA
+    sub rsp, 32
+    call .Lfast_sync
+    add rsp, 32
+    jmp .Linf_dispatch
+.Lm_fb_dist_sym:
+    mov eax, dword ptr [rsp + 8]
+    mov dword ptr [rbx + I_MATCH_LEN], eax
+    mov dword ptr [rbx + I_PHASE], PH_DIST_SYM
+    sub rsp, 32
+    call .Lfast_sync
+    add rsp, 32
+    jmp .Linf_dispatch
+.Lm_fb_dist_extra:
+    mov eax, dword ptr [rsp + 8]
+    mov dword ptr [rbx + I_MATCH_LEN], eax
+    mov eax, dword ptr [rsp + 12]
+    mov dword ptr [rbx + I_CUR_SYM], eax
+    mov dword ptr [rbx + I_PHASE], PH_DIST_EXTRA
+    sub rsp, 32
+    call .Lfast_sync
+    add rsp, 32
+    jmp .Linf_dispatch
+.Lm_fb_copy_match:
+    mov eax, dword ptr [rsp + 8]
+    mov dword ptr [rbx + I_MATCH_LEN], eax
+    mov eax, dword ptr [rsp + 16]
+    mov dword ptr [rbx + I_MATCH_DIST], eax
+    mov dword ptr [rbx + I_PHASE], PH_COPY_MATCH
+    sub rsp, 32
+    call .Lfast_sync
+    add rsp, 32
+    jmp .Linf_dispatch
+.Lm_err_format:
+    sub rsp, 32
+    call .Lfast_sync
+    add rsp, 32
+    jmp .Linf_err_format
+.Lfast_sym_slow:
+    mov dword ptr [rbx + I_CUR_SYM], eax
+    sub rsp, 32
+    call .Lfast_sync
+    add rsp, 32
+    mov eax, dword ptr [rbx + I_CUR_SYM]
+    mov dword ptr [rbx + I_PHASE], PH_DECODE_SYM
+    jmp .Ldecode_nonlit
 .Lfast_sync:
     mov dword ptr [rbx + I_BITBUF], r10d
     mov dword ptr [rbx + I_BITCNT], r11d
@@ -1297,10 +1568,75 @@ asmgz_inflate:
     mov qword ptr [rbx + I_INLEFT], r9
     mov qword ptr [rbx + I_OUTPTR], rsi
     mov qword ptr [rbx + I_OUTLEFT], rdi
+    mov dword ptr [rbx + I_TOTAL_OUT], r14d
+    mov rax, rsi
+    sub rax, r15
+    jz .Lfs_win_done
+    cmp rax, 32768
+    jb .Lfs_win_partial
+    lea r10, [rsi - 32768]
+    lea rdi, [rbx + I_WINDOW]
+    mov rsi, r10
+    mov ecx, 4096
+    rep movsq
+    xor r12d, r12d
+    mov r13d, 32768
+    jmp .Lfs_win_done
+.Lfs_win_partial:
+    mov r10, r15
+    mov r9d, r12d
+    lea r8, [rbx + I_WINDOW]
+    mov rdx, rax
+.Lfs_win_loop:
+    test rdx, rdx
+    jz .Lfs_win_partial_done
+    mov eax, 32768
+    sub eax, r9d
+    cmp rdx, rax
+    cmovb rax, rdx
+    lea rdi, [r8 + r9]
+    mov rsi, r10
+    mov rcx, rax
+    rep movsb
+    mov r10, rsi
+    sub rdx, rax
+    add r9d, eax
+    and r9d, 32767
+    jmp .Lfs_win_loop
+.Lfs_win_partial_done:
+    mov r12d, r9d
+    mov rax, qword ptr [rbx + I_OUTPTR]
+    sub rax, r15
+    mov ecx, r13d
+    add rax, rcx
+    cmp rax, 32768
+    jbe .Lfs_fill_ok
+    mov eax, 32768
+.Lfs_fill_ok:
+    mov r13d, eax
+.Lfs_win_done:
+    cmp dword ptr [rbx + I_FORMAT], FMT_GZIP
+    jne .Lfs_crc_done
+    mov rdx, qword ptr [rbx + I_OUTPTR]
+    sub rdx, r15
+    jz .Lfs_crc_done
+    mov rsi, r15
+    mov eax, dword ptr [rbx + I_CRC]
+    test dword ptr [rbx + I_FLAGS], 0x100
+    jz .Lfs_crc_tab
+    sub rsp, 40
+    call asmgz_crc_pclmul
+    add rsp, 40
+    jmp .Lfs_crc_store
+.Lfs_crc_tab:
+    sub rsp, 40
+    call asmgz_crc_raw
+    add rsp, 40
+.Lfs_crc_store:
+    mov dword ptr [rbx + I_CRC], eax
+.Lfs_crc_done:
     mov dword ptr [rbx + I_WPOS], r12d
     mov dword ptr [rbx + I_WINDOW_FILLED], r13d
-    mov dword ptr [rbx + I_TOTAL_OUT], r14d
-    mov dword ptr [rbx + I_CRC], r15d
     ret
 .Lfast_need_in:
     sub rsp, 32
@@ -1308,18 +1644,12 @@ asmgz_inflate:
     add rsp, 32
     jmp .Linf_need_in
 .Lfast_need_out:
+    mov dword ptr [rbx + I_CUR_SYM], eax
     sub rsp, 32
     call .Lfast_sync
     add rsp, 32
-    mov dword ptr [rbx + I_CUR_SYM], eax
     mov dword ptr [rbx + I_PHASE], PH_EMIT_LIT
     jmp .Linf_need_out
-.Lfast_nonlit:
-    sub rsp, 32
-    call .Lfast_sync
-    add rsp, 32
-    mov dword ptr [rbx + I_PHASE], PH_DECODE_SYM
-    jmp .Ldecode_nonlit
 .Lfast_slow:
     sub rsp, 32
     call .Lfast_sync
