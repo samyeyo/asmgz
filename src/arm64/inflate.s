@@ -4,40 +4,40 @@
 
 #include "macros.inc"
 
-#define I_WINDOW 0
-#define I_CRC 32768
-#define I_TOTAL_OUT 32772
-#define I_PHASE 32776
-#define I_BITBUF 32780
-#define I_BITCNT 32784
-#define I_FLAGS 32788
-#define I_BFINAL 32792
-#define I_HDR_LEFT 32796
-#define I_AUX 32800
-#define I_AUX2 32804
-#define I_WINDOW_FILLED 32808
-#define I_WPOS 32812
-#define I_MATCH_LEN 32816
-#define I_MATCH_DIST 32820
-#define I_LENS_TOTAL 32824
-#define I_DYN_HLIT 32828
-#define I_DYN_HDIST 32832
-#define I_DYN_HCLEN 32836
-#define I_CUR_SYM 32840
-#define I_LENS_POS 32844
-#define I_INPTR 32848
-#define I_INLEFT 32856
-#define I_OUTPTR 32864
-#define I_OUTLEFT 32872
-#define I_LIT_COUNT 32880
-#define I_DIST_COUNT 32912
-#define I_LIT_SYM 32944
-#define I_DIST_SYM 33520
-#define I_LENS 33584
-#define I_LIT_TAB 33904
-#define I_DIST_TAB 35952
-#define I_CL_TAB 38000
-#define I_FORMAT 40048
+#define I_CRC 0
+#define I_TOTAL_OUT 4
+#define I_PHASE 8
+#define I_BITBUF 12
+#define I_BITCNT 16
+#define I_FLAGS 20
+#define I_BFINAL 24
+#define I_HDR_LEFT 28
+#define I_AUX 32
+#define I_AUX2 36
+#define I_WINDOW_FILLED 40
+#define I_WPOS 44
+#define I_MATCH_LEN 48
+#define I_MATCH_DIST 52
+#define I_LENS_TOTAL 56
+#define I_DYN_HLIT 60
+#define I_DYN_HDIST 64
+#define I_DYN_HCLEN 68
+#define I_CUR_SYM 72
+#define I_LENS_POS 76
+#define I_INPTR 80
+#define I_INLEFT 88
+#define I_OUTPTR 96
+#define I_OUTLEFT 104
+#define I_LIT_COUNT 112
+#define I_DIST_COUNT 144
+#define I_LIT_SYM 176
+#define I_DIST_SYM 752
+#define I_LENS 816
+#define I_LIT_TAB 1136
+#define I_DIST_TAB 3184
+#define I_CL_TAB 5232
+#define I_FORMAT 7280
+#define I_WINDOW 7284
 #define FMT_GZIP 0
 #define FMT_ZLIB 1
 #define FMT_RAW 2
@@ -641,8 +641,7 @@ TYPE_FUNC(asmgz_inflate_reset)
 # -----| reset a decompressor state
 SYM(asmgz_inflate_reset):
     cbz x0, .Lir_arg
-    mov x1, #32768
-    add x1, x0, x1
+    mov x1, x0
     mov x2, x1
     add x2, x2, #112
 .Lir_zero:

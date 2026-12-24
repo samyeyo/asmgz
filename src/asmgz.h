@@ -94,8 +94,7 @@ typedef struct asmgz_deflate_state {
 
 /* -----| caller-owned decompressor state */
 typedef struct asmgz_inflate_state {
-    /* -----| 32 KiB history window and stream state */
-    uint8_t window[ASMGZ_WINDOW_SIZE];
+    /* -----| stream state and control fields */
     uint32_t crc;
     uint32_t total_out;
     uint32_t phase;
@@ -130,6 +129,8 @@ typedef struct asmgz_inflate_state {
     uint16_t dist_tab[1024];
     uint16_t cl_tab[1024];
     uint32_t format;
+    /* -----| 32 KiB history window */
+    uint8_t window[ASMGZ_WINDOW_SIZE];
 } asmgz_inflate_state;
 
 /* -----| initialise compressor state */
