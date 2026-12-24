@@ -126,9 +126,9 @@ typedef struct asmgz_inflate_state {
     uint16_t lit_sym[288];
     uint16_t dist_sym[32];
     uint8_t lens[320];
-    uint16_t lit_tab[256];
-    uint16_t dist_tab[256];
-    uint16_t cl_tab[256];
+    uint16_t lit_tab[1024];
+    uint16_t dist_tab[1024];
+    uint16_t cl_tab[1024];
     uint32_t format;
 } asmgz_inflate_state;
 

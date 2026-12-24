@@ -36,9 +36,9 @@
 .equ I_DIST_SYM,     33504
 .equ I_LENS,         33568
 .equ I_LIT_TAB,      33888
-.equ I_DIST_TAB,     34400
-.equ I_CL_TAB,       34912
-.equ I_FORMAT,       35424
+.equ I_DIST_TAB,     35936
+.equ I_CL_TAB,       37984
+.equ I_FORMAT,       40032
 
 # -----| stream formats
 .equ FMT_GZIP,       0
@@ -369,13 +369,13 @@ asmgz_huff_lookup:
     add dword ptr [esp], 8
     jmp .Lhl_fill
 .Lhl_tail:
-    cmp dword ptr [esp], 8
+    cmp dword ptr [esp], 10
     jb .Lhl_slow
     jmp .Lhl_ready
 .Lhl_ready:
     mov eax, dword ptr [esp + 4]
     mov edx, eax
-    and edx, 255
+    and edx, 1023
     movzx edx, word ptr [esi + edx*2]
     test edx, edx
     jz .Lhl_slow
@@ -520,7 +520,7 @@ asmgz_tab_build:
     mov dword ptr [esp + 24], 1
     mov edi, dword ptr [esp + 0]
     xor eax, eax
-    mov ecx, 128
+    mov ecx, 512
     rep stosd
 .Ltb_len:
     mov ecx, dword ptr [esp + 24]
@@ -546,23 +546,32 @@ asmgz_tab_build:
     or ebx, ecx
     mov eax, dword ptr [esp + 16]
     add eax, dword ptr [esp + 32]
-    movzx eax, al
     mov edx, eax
-    and edx, 0x0f
+    shr edx, 8
+    mov esi, edx
+    and esi, 1
+    shr edx, 1
+    shl esi, 1
+    or edx, esi
+    mov esi, eax
+    and esi, 0x0f
     shr eax, 4
+    and eax, 0x0f
     mov ecx, dword ptr [esp + 12]
     movzx eax, byte ptr [ecx + eax]
-    movzx edx, byte ptr [ecx + edx]
-    shl edx, 4
+    movzx esi, byte ptr [ecx + esi]
+    shl esi, 4
+    or eax, esi
+    shl eax, 2
     or eax, edx
-    mov ecx, 8
+    mov ecx, 10
     sub ecx, dword ptr [esp + 24]
     shr eax, cl
     mov edx, 1
     mov ecx, dword ptr [esp + 24]
     shl edx, cl
 .Ltb_fill:
-    cmp eax, 256
+    cmp eax, 1024
     jae .Ltb_next_sym
     mov ecx, dword ptr [esp + 0]
     mov word ptr [ecx + eax*2], bx
@@ -574,7 +583,7 @@ asmgz_tab_build:
     jmp .Ltb_sym
 .Ltb_next_len:
     inc dword ptr [esp + 24]
-    cmp dword ptr [esp + 24], 8
+    cmp dword ptr [esp + 24], 10
     jbe .Ltb_len
     add esp, 40
     pop ebp
@@ -1461,7 +1470,7 @@ asmgz_inflate:
     jb .Lfast_fill
 .Lfast_have:
     mov eax, ebp
-    and eax, 255
+    and eax, 1023
     movzx edx, word ptr [ebx + eax*2 + I_LIT_TAB]
     test edx, edx
     jz .Lfast_slow
@@ -1556,7 +1565,7 @@ asmgz_inflate:
     jmp .Lm_dist_refill
 .Lm_dist_ready:
     mov eax, ebp
-    and eax, 255
+    and eax, 1023
     movzx edx, word ptr [ebx + eax*2 + I_DIST_TAB]
     test edx, edx
     jz .Lm_fb_dist_sym
@@ -1659,28 +1668,25 @@ asmgz_inflate:
     dec dword ptr [esp + 64]
     jmp .Lm_wloop
 .Lm_wdone:
-    mov edx, dword ptr [esp + 68]
-    test edx, edx
-    jz .Lm_match_done
+    cmp dword ptr [esp + 68], 0
+    je .Lm_match_done
     mov eax, edi
     sub eax, dword ptr [esp + 56]
     mov dword ptr [esp + 0], eax
-    mov eax, dword ptr [esp + 56]
-    cmp eax, 8
-    jb .Lm_cp_byte
-    jmp .Lm_cp_qword
+    jmp .Lm_copy_start
 .Lm_copy_output:
     mov eax, dword ptr [esp + 52]
     mov dword ptr [esp + 68], eax
     mov eax, edi
     sub eax, dword ptr [esp + 56]
     mov dword ptr [esp + 0], eax
+.Lm_copy_start:
     mov eax, dword ptr [esp + 56]
     cmp eax, 8
-    jb .Lm_cp_byte
-.Lm_cp_qword:
+    jb .Lm_cp_small_dist
     cmp dword ptr [esp + 68], 8
-    jb .Lm_cp_tail
+    jb .Lm_cp_tail_fast
+.Lm_cp_qword:
     mov eax, dword ptr [esp + 0]
     mov edx, dword ptr [eax]
     mov dword ptr [edi], edx
@@ -1689,10 +1695,52 @@ asmgz_inflate:
     add dword ptr [esp + 0], 8
     add edi, 8
     sub dword ptr [esp + 68], 8
-    jmp .Lm_cp_qword
-.Lm_cp_tail:
+    cmp dword ptr [esp + 68], 8
+    jae .Lm_cp_qword
+.Lm_cp_tail_fast:
     cmp dword ptr [esp + 68], 0
     je .Lm_match_done
+    cmp dword ptr [esp + 68], 4
+    jb .Lm_cp_f2
+    mov eax, dword ptr [esp + 0]
+    mov edx, dword ptr [eax]
+    mov dword ptr [edi], edx
+    add dword ptr [esp + 0], 4
+    add edi, 4
+    sub dword ptr [esp + 68], 4
+.Lm_cp_f2:
+    cmp dword ptr [esp + 68], 0
+    je .Lm_match_done
+    cmp dword ptr [esp + 68], 2
+    jb .Lm_cp_f1
+    mov eax, dword ptr [esp + 0]
+    movzx edx, word ptr [eax]
+    mov word ptr [edi], dx
+    add dword ptr [esp + 0], 2
+    add edi, 2
+    sub dword ptr [esp + 68], 2
+.Lm_cp_f1:
+    cmp dword ptr [esp + 68], 0
+    je .Lm_match_done
+    mov eax, dword ptr [esp + 0]
+    movzx edx, byte ptr [eax]
+    mov byte ptr [edi], dl
+    inc edi
+    jmp .Lm_match_done
+.Lm_cp_small_dist:
+    cmp eax, 4
+    jb .Lm_cp_byte
+    cmp dword ptr [esp + 68], 4
+    jb .Lm_cp_byte
+.Lm_cp_dword:
+    mov eax, dword ptr [esp + 0]
+    mov edx, dword ptr [eax]
+    mov dword ptr [edi], edx
+    add dword ptr [esp + 0], 4
+    add edi, 4
+    sub dword ptr [esp + 68], 4
+    cmp dword ptr [esp + 68], 4
+    jae .Lm_cp_dword
 .Lm_cp_byte:
     cmp dword ptr [esp + 68], 0
     je .Lm_match_done

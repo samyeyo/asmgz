@@ -35,9 +35,9 @@
 #define I_DIST_SYM 33520
 #define I_LENS 33584
 #define I_LIT_TAB 33904
-#define I_DIST_TAB 34416
-#define I_CL_TAB 34928
-#define I_FORMAT 35440
+#define I_DIST_TAB 35952
+#define I_CL_TAB 38000
+#define I_FORMAT 40048
 #define FMT_GZIP 0
 #define FMT_ZLIB 1
 #define FMT_RAW 2
@@ -360,10 +360,10 @@ SYM(asmgz_huff_lookup):
     add w8, w8, #8
     b .Lhl_fill
 .Lhl_tail:
-    cmp w8, #8
+    cmp w8, #10
     b.lo .Lhl_slow
 .Lhl_ready:
-    and w10, w9, #255
+    and w10, w9, #1023
     ldrh w11, [x22, x10, lsl #1]
     cbz w11, .Lhl_slow
     lsr w12, w11, #9
@@ -496,7 +496,7 @@ SYM(asmgz_tab_build):
     mov x19, x0
     mov x20, x1
     mov x21, x2
-    add x9, x19, #512
+    add x9, x19, #2048
     mov x10, x19
 .Ltb_zero:
     stp xzr, xzr, [x10, #0]
@@ -508,7 +508,7 @@ SYM(asmgz_tab_build):
     mov w24, #0
     mov w25, #1
 .Ltb_len:
-    cmp w25, #8
+    cmp w25, #10
     b.hi .Ltb_done
     sub w8, w25, #1
     ldrh w8, [x20, x8, lsl #1]
@@ -524,7 +524,7 @@ SYM(asmgz_tab_build):
     lsl w8, w25, #9
     orr w28, w28, w8
     add w8, w23, w26
-    and w8, w8, #255
+    and w8, w8, #1023
     rbit w8, w8
     mov w9, #32
     sub w9, w9, w25
@@ -532,7 +532,7 @@ SYM(asmgz_tab_build):
     mov w9, #1
     lsl w9, w9, w25
 .Ltb_fill:
-    cmp w8, #256
+    cmp w8, #1024
     b.hs .Ltb_next_sym
     strh w28, [x19, x8, lsl #1]
     add w8, w8, w9
@@ -1392,7 +1392,7 @@ SYM(asmgz_inflate):
     cmp w26, #15
     b.lo .Lfast_fill
 .Lfast_have:
-    and w10, w25, #255
+    and w10, w25, #1023
     ldrh w11, [x15, x10, lsl #1]
     cbz w11, .Lfast_slow
     mov w10, w11
@@ -1476,7 +1476,7 @@ SYM(asmgz_inflate):
     add w26, w26, #8
     b .Lfm_dist_refill
 .Lfm_dist_ready:
-    and w10, w25, #255
+    and w10, w25, #1023
     ldrh w11, [x17, x10, lsl #1]
     cbz w11, .Lfm_fb_dist_sym
     mov w10, w11
@@ -1580,24 +1580,53 @@ SYM(asmgz_inflate):
 .Lfm_copy_start:
     ldr w10, [sp, #108]
     cmp w10, #8
-    b.lo .Lfm_cp_byte
-.Lfm_cp_qword:
+    b.lo .Lfm_cp_small_dist
     cmp x12, #8
-    b.lo .Lfm_cp_tail
+    b.lo .Lfm_cp_tail_fast
+.Lfm_cp_qword:
     ldr x9, [x16]
     str x9, [x23]
     add x16, x16, #8
     add x23, x23, #8
     sub x12, x12, #8
-    b .Lfm_cp_qword
-.Lfm_cp_tail:
+    cmp x12, #8
+    b.hs .Lfm_cp_qword
+.Lfm_cp_tail_fast:
     cbz x12, .Lfm_match_done
-.Lfm_cp_tail_byte:
-    ldrb w11, [x16], #1
+    cmp x12, #4
+    b.lo .Lfm_cp_f2
+    ldr w11, [x16]
+    str w11, [x23]
+    add x16, x16, #4
+    add x23, x23, #4
+    sub x12, x12, #4
+.Lfm_cp_f2:
+    cbz x12, .Lfm_match_done
+    cmp x12, #2
+    b.lo .Lfm_cp_f1
+    ldrh w11, [x16]
+    strh w11, [x23]
+    add x16, x16, #2
+    add x23, x23, #2
+    sub x12, x12, #2
+.Lfm_cp_f1:
+    cbz x12, .Lfm_match_done
+    ldrb w11, [x16]
     strb w11, [x23], #1
-    subs x12, x12, #1
-    b.ne .Lfm_cp_tail_byte
     b .Lfm_match_done
+.Lfm_cp_small_dist:
+    cmp w10, #4
+    b.lo .Lfm_cp_byte
+    cmp x12, #4
+    b.lo .Lfm_cp_byte
+.Lfm_cp_dword:
+    ldr w11, [x16]
+    str w11, [x23]
+    add x16, x16, #4
+    add x23, x23, #4
+    sub x12, x12, #4
+    cmp x12, #4
+    b.hs .Lfm_cp_dword
 .Lfm_cp_byte:
     cbz x12, .Lfm_match_done
 .Lfm_cp_byte_loop:

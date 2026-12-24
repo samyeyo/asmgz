@@ -49,9 +49,9 @@ I_LIT_SYM EQU 32944
 I_DIST_SYM EQU 33520
 I_LENS EQU 33584
 I_LIT_TAB EQU 33904
-I_DIST_TAB EQU 34416
-I_CL_TAB EQU 34928
-I_FORMAT EQU 35440
+I_DIST_TAB EQU 35952
+I_CL_TAB EQU 38000
+I_FORMAT EQU 40048
 FMT_GZIP EQU 0
 FMT_ZLIB EQU 1
 FMT_RAW EQU 2
@@ -336,10 +336,10 @@ Lhl_fill
         add w8, w8, #8
         b Lhl_fill
 Lhl_tail
-        cmp w8, #8
+        cmp w8, #10
         blo Lhl_slow
 Lhl_ready
-        and w10, w9, #255
+        and w10, w9, #1023
         ldrh w11, [x22, x10, lsl #1]
         cbz w11, Lhl_slow
         lsr w12, w11, #9
@@ -467,7 +467,7 @@ asmgz_tab_build
         mov x19, x0
         mov x20, x1
         mov x21, x2
-        add x9, x19, #512
+        add x9, x19, #2048
         mov x10, x19
 Ltb_zero
         stp xzr, xzr, [x10, #0]
@@ -479,7 +479,7 @@ Ltb_zero
         mov w24, #0
         mov w25, #1
 Ltb_len
-        cmp w25, #8
+        cmp w25, #10
         bhi Ltb_done
         sub w8, w25, #1
         ldrh w8, [x20, x8, lsl #1]
@@ -496,14 +496,13 @@ Ltb_sym
         orr w28, w28, w8
         add w8, w23, w26
         rbit w8, w8
-        lsr w8, w8, #24
-        mov w9, #8
+        mov w9, #32
         sub w9, w9, w25
         lsr w8, w8, w9
         mov w9, #1
         lsl w9, w9, w25
 Ltb_fill
-        cmp w8, #256
+        cmp w8, #1024
         bhs Ltb_next_sym
         strh w28, [x19, x8, lsl #1]
         add w8, w8, w9
@@ -1379,7 +1378,7 @@ Lfast_fill_have
         cmp w26, #15
         blo Lfast_fill
 Lfast_have
-        and w10, w25, #255
+        and w10, w25, #1023
         ldrh w11, [x15, x10, lsl #1]
         cbz w11, Lfast_slow
         mov w10, w11
@@ -1463,7 +1462,7 @@ Lfm_dist_rbyte
         add w26, w26, #8
         b Lfm_dist_refill
 Lfm_dist_ready
-        and w10, w25, #255
+        and w10, w25, #1023
         ADD_OFF x9, x19, I_DIST_TAB
         ldrh w11, [x9, x10, lsl #1]
         cbz w11, Lfm_fb_dist_sym
@@ -1559,32 +1558,60 @@ Lfm_wdone
         cbz w10, Lfm_match_done
         ldr w11, [sp, #112]
         sub x9, x23, x11
-        cmp w11, #8
-        blo Lfm_cp_byte
-        b Lfm_cp_qword
+        b Lfm_copy_start
 Lfm_copy_output
         ldr w10, [sp, #104]
         ldr w11, [sp, #112]
         sub x9, x23, x11
+Lfm_copy_start
         cmp w11, #8
-        blo Lfm_cp_byte
-Lfm_cp_qword
+        blo Lfm_cp_small_dist
         cmp w10, #8
-        blo Lfm_cp_tail
+        blo Lfm_cp_tail_fast
+Lfm_cp_qword
         ldr x12, [x9]
         str x12, [x23]
         add x9, x9, #8
         add x23, x23, #8
         sub w10, w10, #8
-        b Lfm_cp_qword
-Lfm_cp_tail
+        cmp w10, #8
+        bhs Lfm_cp_qword
+Lfm_cp_tail_fast
         cbz w10, Lfm_match_done
-Lfm_cp_tail_byte
-        ldrb w12, [x9], #1
+        cmp w10, #4
+        blo Lfm_cp_f2
+        ldr w12, [x9]
+        str w12, [x23]
+        add x9, x9, #4
+        add x23, x23, #4
+        sub w10, w10, #4
+Lfm_cp_f2
+        cbz w10, Lfm_match_done
+        cmp w10, #2
+        blo Lfm_cp_f1
+        ldrh w12, [x9]
+        strh w12, [x23]
+        add x9, x9, #2
+        add x23, x23, #2
+        sub w10, w10, #2
+Lfm_cp_f1
+        cbz w10, Lfm_match_done
+        ldrb w12, [x9]
         strb w12, [x23], #1
-        subs w10, w10, #1
-        bne Lfm_cp_tail_byte
         b Lfm_match_done
+Lfm_cp_small_dist
+        cmp w11, #4
+        blo Lfm_cp_byte
+        cmp w10, #4
+        blo Lfm_cp_byte
+Lfm_cp_dword
+        ldr w12, [x9]
+        str w12, [x23]
+        add x9, x9, #4
+        add x23, x23, #4
+        sub w10, w10, #4
+        cmp w10, #4
+        bhs Lfm_cp_dword
 Lfm_cp_byte
         cbz w10, Lfm_match_done
 Lfm_cp_byte_loop
