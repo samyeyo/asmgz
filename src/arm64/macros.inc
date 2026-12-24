@@ -41,7 +41,9 @@
 
 .macro MOV64 reg, val
     movz \reg, #((\val) & 0xffff)
+.if (((\val) >> 16) & 0xffff) != 0
     movk \reg, #(((\val) >> 16) & 0xffff), lsl #16
+.endif
 .endm
 
 .macro LDR32 reg, base, off
