@@ -1595,7 +1595,7 @@ SYM(asmgz_inflate):
 .Lfm_cp_tail_byte:
     ldrb w11, [x16], #1
     strb w11, [x23], #1
-    sub x12, x12, #1
+    subs x12, x12, #1
     b.ne .Lfm_cp_tail_byte
     b .Lfm_match_done
 .Lfm_cp_byte:
@@ -1603,7 +1603,7 @@ SYM(asmgz_inflate):
 .Lfm_cp_byte_loop:
     ldrb w11, [x16], #1
     strb w11, [x23], #1
-    sub x12, x12, #1
+    subs x12, x12, #1
     b.ne .Lfm_cp_byte_loop
 .Lfm_match_done:
     ldr w9, [sp, #96]
@@ -1702,7 +1702,7 @@ SYM(asmgz_inflate):
 .Lfsync_copy_tail_loop:
     ldrb w1, [x10], #1
     strb w1, [x17], #1
-    sub x0, x0, #1
+    subs x0, x0, #1
     b.ne .Lfsync_copy_tail_loop
 .Lfsync_copy_done:
     sub x16, x16, x12
