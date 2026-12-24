@@ -94,8 +94,9 @@ sets the SDK path when `xcrun` cannot find the iPhoneOS SDK.
 
 Outputs:
 
-All targets write objects and libraries to `build/<target>/`, including
-`libasmgz.a` and the shared library or DLL.
+All targets write objects and libraries to `build/<target>/`, including the
+static and shared libraries (`libasmgz.a` and `.so`/`.dylib`/`.dll`, or
+`libasmgz.lib`, `libasmgz.dll`, and `libasmgz.dll.lib` for MSVC).
 
 ## Quick start
 
@@ -190,8 +191,8 @@ On Windows with MSVC, from a developer prompt for your target:
 
 ```bat
 build.bat --target=win64 --toolchain=msvc
-cl /nologo /O2 /Isrc examples\compress.c build\win64\libasmgz.a /Fe:compress.exe
-cl /nologo /O2 /Isrc examples\decompress.c build\win64\libasmgz.a /Fe:decompress.exe
+cl /nologo /O2 /Isrc examples\compress.c build\win64\libasmgz.lib /Fe:compress.exe
+cl /nologo /O2 /Isrc examples\decompress.c build\win64\libasmgz.lib /Fe:decompress.exe
 compress.exe README.md
 decompress.exe README.md.gz README.out
 ```

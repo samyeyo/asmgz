@@ -184,16 +184,16 @@ Windows ARM64 with the MSVC toolchain (from an ARM64 MSVC developer prompt):
 
 ```bat
 build.bat --target=winarm64
-cl /nologo /O2 /Isrc examples\compress.c build\winarm64\libasmgz.a /Fe:compress.exe
-cl /nologo /O2 /Isrc examples\decompress.c build\winarm64\libasmgz.a /Fe:decompress.exe
+cl /nologo /O2 /Isrc examples\compress.c build\winarm64\libasmgz.lib /Fe:compress.exe
+cl /nologo /O2 /Isrc examples\decompress.c build\winarm64\libasmgz.lib /Fe:decompress.exe
 ```
 
 Windows x64 with MSVC (from an x64 MSVC developer prompt):
 
 ```bat
 build.bat --target=win64 --toolchain=msvc
-cl /nologo /O2 /Isrc examples\compress.c build\win64\libasmgz.a /Fe:compress.exe
-cl /nologo /O2 /Isrc examples\decompress.c build\win64\libasmgz.a /Fe:decompress.exe
+cl /nologo /O2 /Isrc examples\compress.c build\win64\libasmgz.lib /Fe:compress.exe
+cl /nologo /O2 /Isrc examples\decompress.c build\win64\libasmgz.lib /Fe:decompress.exe
 ```
 
 For Windows x86 with MSVC, use an x86 developer prompt and `build.bat --target=win32 --toolchain=msvc`.
@@ -256,4 +256,4 @@ To test the byte-table CRC path, repeat the steps after `./build.sh --fallback`.
 - A crash or stack overflow in `main`: make the state structures `static` or allocate them with `malloc`.
 - `ASMGZ_NEED_OUTPUT` repeats: give the compressor or decompressor a larger output buffer and call again with the same state.
 - Inflate returns `ASMGZ_ERR_UNSUPPORTED`: the zlib stream uses `FDICT` (a preset dictionary). Preset dictionaries are not supported. Gzip `FEXTRA` fields are skipped and checked, so BGZF files can be read.
-- The Windows DLL cannot be found: put `libasmgz.dll` next to the program, or link the static archive `libasmgz.a` instead.
+- The Windows DLL cannot be found: put `libasmgz.dll` next to the program, or link the static archive `libasmgz.a` (or `libasmgz.lib` with MSVC) instead.

@@ -83,8 +83,8 @@ Outputs:
 
 - `linux-x86_64`: `crc.o`, `inflate.o`, `deflate.o`, `tables.o`, `libasmgz.a`, and `libasmgz.so` in `build/linux-x86_64/`.
 - `linux-i686`, `linux-arm64`, `macos-arm64`, `ios-arm64`, `android-arm64`: objects and libraries in `build/<target>/`.
-- `win64`, `win32`: `{crc,inflate,deflate,tables}.o` for LLVM and MinGW, or `.obj` files for MSVC, plus `libasmgz.a`, `libasmgz.dll`, and `libasmgz.dll.a` in `build/<target>/`.
-- `winarm64`: `.obj` files, `libasmgz.a`, `libasmgz.dll`, and `libasmgz.dll.a` in `build/winarm64/`.
+- `win64`, `win32`: `{crc,inflate,deflate,tables}.o` for LLVM and MinGW, or `.obj` files for MSVC, plus `libasmgz.a`, `libasmgz.dll`, and `libasmgz.dll.a` in `build/<target>/` for LLVM and MinGW, or `libasmgz.lib`, `libasmgz.dll`, and `libasmgz.dll.lib` for MSVC.
+- `winarm64`: `.obj` files, `libasmgz.lib`, `libasmgz.dll`, and `libasmgz.dll.lib` in `build/winarm64/`.
 
 The byte-table-only CRC build:
 
@@ -104,12 +104,12 @@ cc -Os -Isrc app.c build/android-arm64/libasmgz.a -o app
 clang -O2 -Isrc app.c build/win64/libasmgz.a -o app.exe
 ```
 
-On Windows with MSVC, link `build/<target>/libasmgz.a` or `build/<target>/libasmgz.dll.a` for `win64`, `win32`, or `winarm64`:
+On Windows with MSVC, link `build/<target>/libasmgz.lib` or `build/<target>/libasmgz.dll.lib` for `win64`, `win32`, or `winarm64`:
 
 ```bat
-cl /nologo /O2 /Isrc app.c build\win64\libasmgz.a /Fe:app.exe
-cl /nologo /O2 /Isrc app.c build\win32\libasmgz.a /Fe:app.exe
-cl /nologo /O2 /Isrc app.c build\winarm64\libasmgz.a /Fe:app.exe
+cl /nologo /O2 /Isrc app.c build\win64\libasmgz.lib /Fe:app.exe
+cl /nologo /O2 /Isrc app.c build\win32\libasmgz.lib /Fe:app.exe
+cl /nologo /O2 /Isrc app.c build\winarm64\libasmgz.lib /Fe:app.exe
 ```
 
 When you use an import library, put `libasmgz.dll` next to the program.

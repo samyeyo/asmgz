@@ -194,7 +194,11 @@ goto detected
 :detected
 if /i "%TOOLCHAIN_RESOLVED%"=="msvc" set "OBJEXT=obj"
 if /i not "%TOOLCHAIN_RESOLVED%"=="msvc" set "OBJEXT=o"
-set "OUTPUTS=crc.%OBJEXT% inflate.%OBJEXT% deflate.%OBJEXT% tables.%OBJEXT% libasmgz.a libasmgz.dll libasmgz.dll.a"
+if /i "%TOOLCHAIN_RESOLVED%"=="msvc" set "STATIC_LIB=libasmgz.lib"
+if /i "%TOOLCHAIN_RESOLVED%"=="msvc" set "IMPLIB=libasmgz.dll.lib"
+if /i not "%TOOLCHAIN_RESOLVED%"=="msvc" set "STATIC_LIB=libasmgz.a"
+if /i not "%TOOLCHAIN_RESOLVED%"=="msvc" set "IMPLIB=libasmgz.dll.a"
+set "OUTPUTS=crc.%OBJEXT% inflate.%OBJEXT% deflate.%OBJEXT% tables.%OBJEXT% %STATIC_LIB% libasmgz.dll %IMPLIB%"
 if "%CONFIG%"=="1" goto do_config
 if /i "%TOOLCHAIN_RESOLVED%"=="msvc" goto build_msvc
 if /i "%TOOLCHAIN_RESOLVED%"=="llvm" goto build_llvm
@@ -241,17 +245,17 @@ for %%F in (crc inflate deflate tables) do (
 )
 
 :build_msvc_link
-for %%L in (libasmgz.a libasmgz.dll libasmgz.dll.a libasmgz.dll.exp) do (
+for %%L in (%STATIC_LIB% libasmgz.dll %IMPLIB% libasmgz.dll.exp) do (
     if exist "%OUT%\%%L" del /q "%OUT%\%%L"
 )
-"%AR_PATH%" /nologo /out:"%OUT%\libasmgz.a" "%OUT%\crc.obj" "%OUT%\inflate.obj" "%OUT%\deflate.obj" "%OUT%\tables.obj"
+"%AR_PATH%" /nologo /out:"%OUT%\%STATIC_LIB%" "%OUT%\crc.obj" "%OUT%\inflate.obj" "%OUT%\deflate.obj" "%OUT%\tables.obj"
 if errorlevel 1 exit /b 1
-"%LD_PATH%" /nologo /dll /noentry /nodefaultlib /machine:%MACHINE% %SAFESEH% %LDFLAGS% /out:"%OUT%\libasmgz.dll" /implib:"%OUT%\libasmgz.dll.a" /def:src\asmgz.def "%OUT%\crc.obj" "%OUT%\inflate.obj" "%OUT%\deflate.obj" "%OUT%\tables.obj"
+"%LD_PATH%" /nologo /dll /noentry /nodefaultlib /machine:%MACHINE% %SAFESEH% %LDFLAGS% /out:"%OUT%\libasmgz.dll" /implib:"%OUT%\%IMPLIB%" /def:src\asmgz.def "%OUT%\crc.obj" "%OUT%\inflate.obj" "%OUT%\deflate.obj" "%OUT%\tables.obj"
 if errorlevel 1 exit /b 1
 if exist "%OUT%\libasmgz.dll.exp" del /q "%OUT%\libasmgz.dll.exp"
-echo built %OUT%\libasmgz.a
+echo built %OUT%\%STATIC_LIB%
 echo built %OUT%\libasmgz.dll
-echo built %OUT%\libasmgz.dll.a
+echo built %OUT%\%IMPLIB%
 exit /b 0
 
 :build_llvm
@@ -348,7 +352,7 @@ for %%F in (crc inflate deflate tables) do (
     if exist "%OUT%\%%F.o" del /q "%OUT%\%%F.o"
     if exist "%OUT%\%%F.obj" del /q "%OUT%\%%F.obj"
 )
-for %%L in (libasmgz.a libasmgz.dll libasmgz.dll.a libasmgz.dll.exp) do (
+for %%L in (libasmgz.a libasmgz.lib libasmgz.dll libasmgz.dll.lib libasmgz.dll.a libasmgz.dll.exp) do (
     if exist "%OUT%\%%L" del /q "%OUT%\%%L"
 )
 exit /b 0

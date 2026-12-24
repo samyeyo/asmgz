@@ -98,7 +98,7 @@ jobs:
         shell: cmd
         run: |
           copy zbuild\Release\zlib1.dll .
-          cl /nologo /O2 /std:c11 /Isrc tests\test_asmgz.c build\win64\libasmgz.a /Fe:test_asmgz.exe
+          cl /nologo /O2 /std:c11 /Isrc tests\test_asmgz.c build\win64\libasmgz.lib /Fe:test_asmgz.exe
           test_asmgz.exe
 
   windows-x86:
@@ -127,7 +127,7 @@ jobs:
         shell: cmd
         run: |
           copy zbuild\Release\zlib1.dll .
-          cl /nologo /O2 /std:c11 /Isrc tests\test_asmgz.c build\win32\libasmgz.a /Fe:test_asmgz.exe
+          cl /nologo /O2 /std:c11 /Isrc tests\test_asmgz.c build\win32\libasmgz.lib /Fe:test_asmgz.exe
           test_asmgz.exe
 
   windows-arm64:
@@ -156,5 +156,5 @@ jobs:
         shell: cmd
         run: |
           copy zbuild\Release\zlib1.dll .
-          cl /nologo /O2 /std:c11 /Isrc tests\test_asmgz.c build\winarm64\libasmgz.a /Fe:test_asmgz.exe
+          cl /nologo /O2 /std:c11 /Isrc tests\test_asmgz.c build\winarm64\libasmgz.lib /Fe:test_asmgz.exe
           test_asmgz.exe
