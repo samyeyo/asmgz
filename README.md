@@ -82,14 +82,11 @@ build.bat --target=winarm64
 build.bat --target=win64 --toolchain=msvc
 ```
 
-Both scripts accept the same options: `--target`, `--toolchain`, `--fallback`,
-`--config`, `--clean`, and `--help`. Run `--config` to print the detected OS,
-CPU, target, tool set, tools, and outputs. On Windows, `msvc`
-works for all three Windows targets: `ml64.exe` on `win64`, `ml.exe` on
-`win32`, and `armasm64.exe` on `winarm64`.
+Both scripts accept `--target`, `--toolchain`, `--fallback`, `--config`, `--clean`, and `--help`. `build.sh` also accepts `--install` and `--uninstall` for POSIX targets. Run `--config` to print the detected OS, CPU, target, tool set, tools, and outputs. On Windows, `msvc` works for all three Windows targets: `ml64.exe` on `win64`, `ml.exe` on `win32`, and `armasm64.exe` on `winarm64`.
 
-Use `--fallback` to build the byte-table-only CRC version:
-`./build.sh --fallback` or `build.bat --fallback`. Environment variables
+On POSIX targets, `./build.sh --install` builds the target, then copies `asmgz.h` to `$PREFIX/include` and the static and shared libraries to `$PREFIX/lib`. The default prefix is `/usr/local`; set `PREFIX` to choose another folder, and set `DESTDIR` to add a staging root. `./build.sh --uninstall` removes those files. These options work for `ios-arm64` and `android-arm64` too; set `PREFIX` to the app, SDK, or Termux path. They do not work for Windows targets.
+
+Use `--fallback` to build the byte-table-only CRC version: `./build.sh --fallback` or `build.bat --fallback`. Environment variables
 `CC`, `AS`, `AR`, `LD`, `ASFLAGS`, `CFLAGS`, `LDFLAGS`, `TARGET`, and
 `TOOLCHAIN` override detected tools where used, or add flags. For `ios-arm64`,
 `IOS_TRIPLE` overrides the default `arm64-apple-ios11` target, and `IOS_SDK`

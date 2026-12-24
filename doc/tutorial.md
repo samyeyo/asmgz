@@ -41,12 +41,13 @@ build.bat --target=winarm64
 build.bat --target=win64 --toolchain=msvc
 ```
 
-Both scripts accept `--target`, `--toolchain`, `--fallback`, `--config`, `--clean`, and `--help`.
-Run `--config` to print the detected platform, tools, and outputs.
+Both scripts accept `--target`, `--toolchain`, `--fallback`, `--config`, `--clean`, and `--help`. `build.sh` also accepts `--install` and `--uninstall` for POSIX targets. Run `--config` to print the detected platform, tools, and outputs.
 
 Each target writes its objects and libraries to `build/<target>/`. Every target builds a static library and a shared library or DLL.
 
 Use `--fallback` to force the byte-table CRC path, for example `build.bat --target=winarm64 --fallback` or `./build.sh --fallback`.
+
+On POSIX targets, `./build.sh --install` builds the target, then copies `asmgz.h` to `$PREFIX/include` and the libraries to `$PREFIX/lib`. The default prefix is `/usr/local`. Use `./build.sh --uninstall` to remove them. `PREFIX` changes the install prefix, and `DESTDIR` adds a staging root. These options work for `ios-arm64` and `android-arm64` too; set `PREFIX` to the app, SDK, or Termux path. They do not work for Windows targets.
 
 ## 3. Include the header
 

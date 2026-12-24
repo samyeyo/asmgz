@@ -25,6 +25,8 @@ Options:
   --fallback           use the CRC byte table (no hardware CRC check)
   --config             print detected platform, tools, and outputs
   --clean              remove output files for the selected target
+  --install            build and install the header and libraries
+  --uninstall          remove the installed header and libraries
   --help, -h           print this help
 
 Environment:
@@ -32,6 +34,9 @@ Environment:
   ASFLAGS, CFLAGS, LDFLAGS
                        add assemble/compile flags or link flags
   TARGET, TOOLCHAIN    default values for --target and --toolchain
+  PREFIX               install prefix (default: /usr/local)
+  DESTDIR              staging directory added before PREFIX
+  Install paths are $PREFIX/include/asmgz.h and $PREFIX/lib/libasmgz.*
 EOF
 }
 
@@ -47,6 +52,8 @@ TOOLCHAIN_ARG=${TOOLCHAIN:-}
 FALLBACK=0
 CONFIG=0
 CLEAN=0
+INSTALL=0
+UNINSTALL=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -82,6 +89,14 @@ while [ $# -gt 0 ]; do
         CLEAN=1
         shift
         ;;
+    --install)
+        INSTALL=1
+        shift
+        ;;
+    --uninstall)
+        UNINSTALL=1
+        shift
+        ;;
     --help|-h)
         usage
         exit 0
@@ -95,7 +110,10 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-[ "$CONFIG" -eq 1 ] && [ "$CLEAN" -eq 1 ] && die "--config and --clean cannot be used together"
+ACTION_COUNT=$((CONFIG + CLEAN + INSTALL + UNINSTALL))
+if [ "$ACTION_COUNT" -gt 1 ]; then
+    die "--config, --clean, --install, and --uninstall cannot be combined"
+fi
 
 if [ -z "$TOOLCHAIN_ARG" ]; then
     TOOLCHAIN_ARG=auto
@@ -236,6 +254,48 @@ winarm64)
 esac
 
 OUT_PREFIX="$OUT/"
+
+case "$TARGET_ARG" in
+win64|win32|winarm64)
+    if [ "$INSTALL" -eq 1 ] || [ "$UNINSTALL" -eq 1 ]; then
+        die "--install and --uninstall are supported only for POSIX targets"
+    fi
+    ;;
+esac
+
+PREFIX=${PREFIX:-/usr/local}
+DESTDIR=${DESTDIR:-}
+INSTALL_INCLUDE_DIR="${DESTDIR}${PREFIX%/}/include"
+INSTALL_LIB_DIR="${DESTDIR}${PREFIX%/}/lib"
+
+remove_installed() {
+    if [ -e "$1" ] || [ -L "$1" ]; then
+        rm -f "$1"
+        echo "removed $1"
+    fi
+}
+
+if [ "$UNINSTALL" -eq 1 ]; then
+    remove_installed "$INSTALL_INCLUDE_DIR/asmgz.h"
+    remove_installed "$INSTALL_LIB_DIR/$LIB_OUT"
+    remove_installed "$INSTALL_LIB_DIR/$SHLIB_OUT"
+    exit 0
+fi
+
+install_outputs() {
+    [ -f "$OUT_PREFIX$LIB_OUT" ] || die "missing $OUT_PREFIX$LIB_OUT"
+    [ -f "$OUT_PREFIX$SHLIB_OUT" ] || die "missing $OUT_PREFIX$SHLIB_OUT"
+    mkdir -p "$INSTALL_INCLUDE_DIR" "$INSTALL_LIB_DIR"
+    cp src/asmgz.h "$INSTALL_INCLUDE_DIR/asmgz.h"
+    chmod 644 "$INSTALL_INCLUDE_DIR/asmgz.h"
+    echo "installed $INSTALL_INCLUDE_DIR/asmgz.h"
+    cp "$OUT_PREFIX$LIB_OUT" "$INSTALL_LIB_DIR/$LIB_OUT"
+    chmod 644 "$INSTALL_LIB_DIR/$LIB_OUT"
+    echo "installed $INSTALL_LIB_DIR/$LIB_OUT"
+    cp "$OUT_PREFIX$SHLIB_OUT" "$INSTALL_LIB_DIR/$SHLIB_OUT"
+    chmod 755 "$INSTALL_LIB_DIR/$SHLIB_OUT"
+    echo "installed $INSTALL_LIB_DIR/$SHLIB_OUT"
+}
 
 OBJECTS=
 for name in $OBJ_NAMES; do
@@ -698,4 +758,8 @@ elif [ "${TARGET_ARG#win}" != "$TARGET_ARG" ]; then
     echo "built ${OUT_PREFIX}libasmgz.dll.a"
 else
     echo "built $OUT_PREFIX$SHLIB_OUT"
+fi
+
+if [ "$INSTALL" -eq 1 ]; then
+    install_outputs
 fi

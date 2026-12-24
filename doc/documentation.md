@@ -57,9 +57,13 @@ The scripts accept the same options:
 | `--fallback` | Build the CRC byte-table-only version. |
 | `--config` | Print the detected OS, CPU, target, tool set, tools, and outputs. Do not build. |
 | `--clean` | Remove output files for the selected target. |
+| `--install` | `build.sh` only, POSIX targets. Build the target, then copy `src/asmgz.h` to `$PREFIX/include` and the static and shared libraries to `$PREFIX/lib`. Default `PREFIX` is `/usr/local`. |
+| `--uninstall` | `build.sh` only, POSIX targets. Remove the installed header and both libraries. |
 | `--help` | Print usage. |
 
-Use `--target NAME` or `--target=NAME`. Use the same forms for `--toolchain`. Positional arguments are not supported.
+Use `--target NAME` or `--target=NAME`. Use the same forms for `--toolchain`. Positional arguments are not supported. Do not combine `--config`, `--clean`, `--install`, and `--uninstall`.
+
+`--install` and `--uninstall` work for all non-Windows targets in `build.sh`, including `ios-arm64` and `android-arm64`. Set `PREFIX` to change the install prefix, and set `DESTDIR` to add a staging root before `PREFIX`. On iOS and Android, set `PREFIX` to the app, SDK, or Termux path; `/usr/local` is usually not a suitable default there. `build.bat` and Windows targets do not support these options.
 
 Auto detection on Windows selects `winarm64` on ARM64, `win64` on other 64-bit systems, and `win32` on 32-bit systems. The x64 and x86 tool order is `msvc`, then `llvm`, then `mingw`. Windows ARM64 uses `msvc` only. `build.sh` detects MSYS, Git Bash, and Cygwin and runs `build.bat` with the same arguments.
 
