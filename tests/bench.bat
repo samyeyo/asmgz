@@ -55,7 +55,7 @@ goto error_bad_target
 if /i "%TARGET_ARG%"=="win64" set "CMAKE_ARCH=x64"
 if /i "%TARGET_ARG%"=="win32" set "CMAKE_ARCH=Win32"
 if /i "%TARGET_ARG%"=="winarm64" set "CMAKE_ARCH=ARM64"
-set "LIB=%ROOT%\build\%TARGET_ARG%\libasmgz.a"
+set "ASMGZ_LIB=%ROOT%\build\%TARGET_ARG%\libasmgz.lib"
 
 if defined ASMGZ_BENCH_DIR (
     set "BENCH_DIR=%ASMGZ_BENCH_DIR%\%TARGET_ARG%"
@@ -130,7 +130,7 @@ if errorlevel 1 exit /b 1
 
 set "BENCH_BIN=%BENCH_DIR%\bench_asmgz.exe"
 echo Compiling benchmark
-cl /nologo /O2 /std:c11 /I"%ROOT%\src" /I"%ZLIB_DIR%" /I"%MINIZ_DIR%" "%ROOT%\tests\bench.c" "%LIB%" "%MINIZ_DIR%\miniz.obj" "%ZLIB_BUILD%\Release\zlibstatic.lib" /Fe:"%BENCH_BIN%"
+cl /nologo /O2 /std:c11 /I"%ROOT%\src" /I"%ZLIB_DIR%" /I"%ZLIB_BUILD%" /I"%MINIZ_DIR%" "%ROOT%\tests\bench.c" "%ASMGZ_LIB%" "%MINIZ_DIR%\miniz.obj" "%ZLIB_BUILD%\Release\zlibstatic.lib" /Fe:"%BENCH_BIN%"
 if errorlevel 1 exit /b 1
 
 echo Running benchmark
