@@ -216,6 +216,18 @@ decompress.exe README.md.gz README.out
 Use `--target=win32` or `--target=winarm64`, and the matching `build\` folder,
 for the other Windows targets.
 
+## Benchmarks
+
+Synthetic results measured on macOS ARM64 (Apple Silicon, native `macos-arm64` build) with gzip framing included. Values are compressed size / encode time / decode time; lower times are better.
+
+| Library | readme64k | repeat1M | mixed1M | random1M |
+|:---:|:---:|:---:|:---:|:---:|
+| asmgz | 4,164 B / 0.10 ms / 0.06 ms | 3,149 B / 0.75 ms / 0.15 ms | 529,698 B / 7.52 ms / 1.83 ms | 1,048,759 B / 12.14 ms / 0.13 ms |
+| zlib 1.3.1 | 4,145 B / 0.15 ms / 0.03 ms | 3,130 B / 1.54 ms / 0.24 ms | 529,619 B / 8.74 ms / 1.59 ms | 1,048,914 B / 16.97 ms / 0.06 ms |
+| miniz 3.0.2 | 4,155 B / 0.16 ms / 0.04 ms | 3,129 B / 1.52 ms / 0.55 ms | 528,782 B / 10.85 ms / 1.76 ms | 1,048,764 B / 24.00 ms / 0.37 ms |
+
+`asmgz` encodes faster than both libraries on all four workloads. Its decoder is faster on repetitive data, close on mixed data, and slower than zlib on random and small text. Compressed sizes are within 1% of the other libraries. See [doc/documentation.md](doc/documentation.md#speed-notes) for CRC-32 results and benchmark commands.
+
 ## Documentation
 
 - [doc/tutorial.md](doc/tutorial.md): getting started guide with C examples.
