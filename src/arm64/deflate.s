@@ -13,6 +13,7 @@
 #define D_POS 24
 #define D_BLOCK_FINAL 28
 #define D_HDR_IDX 32
+#define D_HIST_LEN D_HDR_IDX
 #define D_TR_IDX 36
 #define D_MATCH_DIST 40
 #define D_CRC_OPT 44
@@ -46,6 +47,19 @@
 #define D_DYN_RLE_POS 76160
 #define D_DYN_TOKENS 76164
 #define D_FORMAT 207236
+# The token cache holds 131072 bytes. Tokens use the first 98304 bytes and the
+# last 32768 bytes hold a 16384-entry hash-chain ring for the recent 16 KiB of
+# window history. One full segment adds at most 65534 token bytes.
+#define DEFLATE_CHAIN_SIZE 16384
+#define DEFLATE_CHAIN_MASK 16383
+#define DEFLATE_CHAIN_BASE 98304
+#define DEFLATE_TOKEN_FLUSH 32770
+# Search at most 16 chain entries. A first-byte mismatch on the first
+# candidate limits the chain to 4 candidates in total. The search stops when
+# the best match reaches the maximum match length for the position.
+#define DEFLATE_MAX_CHAIN 16
+#define DEFLATE_CHAIN_GATE 4
+#define D_DYN_CHAIN (D_DYN_TOKENS + DEFLATE_CHAIN_BASE)
 #define FMT_GZIP 0
 #define FMT_ZLIB 1
 #define FMT_RAW 2
@@ -199,7 +213,7 @@ SYM(asmgz_dyn_stored_cost):
     add w1, w1, #3
     neg w1, w1
     and w1, w1, #7
-    ldr w2, [x0, #D_BUF_LEN]
+    ldr w2, [x0, #D_POS]
     lsl w2, w2, #3
     add w0, w2, w1
     add w0, w0, #35
@@ -539,12 +553,77 @@ SYM(asmgz_dyn_build_codes):
 SIZE_FUNC(asmgz_dyn_build_codes)
 
 .p2align 2
+.globl SYM(asmgz_dyn_clear_block)
+HIDDEN(asmgz_dyn_clear_block)
+TYPE_FUNC(asmgz_dyn_clear_block)
+# -----| clear per-block token state and symbol counts
+SYM(asmgz_dyn_clear_block):
+    str wzr, [x0, #D_POS]
+    str wzr, [x0, #D_AUX]
+    str wzr, [x0, #D_AUX3]
+    str wzr, [x0, #D_BLOCK_FINAL]
+    ADD_OFF x1, x0, D_DYN_LIT_COUNT
+    mov w2, #335
+.Lcb_zero:
+    strh wzr, [x1], #2
+    sub w2, w2, #1
+    cbnz w2, .Lcb_zero
+    ret
+SIZE_FUNC(asmgz_dyn_clear_block)
+
+.p2align 2
+.globl SYM(asmgz_dyn_shift)
+HIDDEN(asmgz_dyn_shift)
+TYPE_FUNC(asmgz_dyn_shift)
+# -----| keep the last 32 KiB of window history and fix hash positions
+SYM(asmgz_dyn_shift):
+    ldr w1, [x0, #D_BUF_LEN]
+    movz w3, #0x8000
+    cmp w1, w3
+    b.ls .Lsh_keep
+    sub w2, w1, w3
+    ADD_OFF x3, x0, D_WINDOW
+    add x4, x3, x2
+    mov x5, x3
+    mov w6, #4096
+.Lsh_copy:
+    ldr x7, [x4], #8
+    str x7, [x5], #8
+    subs w6, w6, #1
+    b.ne .Lsh_copy
+    ADD_OFF x4, x0, D_HEAD
+    mov w5, #0
+    mov w8, #4096
+.Lsh_loop:
+    ldrh w6, [x4, x5, lsl #1]
+    movz w7, #0xffff
+    cmp w6, w7
+    b.eq .Lsh_next
+    cmp w6, w2
+    b.lo .Lsh_drop
+    sub w6, w6, w2
+    strh w6, [x4, x5, lsl #1]
+    b .Lsh_next
+.Lsh_drop:
+    strh w7, [x4, x5, lsl #1]
+.Lsh_next:
+    add w5, w5, #1
+    cmp w5, w8
+    b.lo .Lsh_loop
+    movz w1, #0x8000
+.Lsh_keep:
+    str w1, [x0, #D_HIST_LEN]
+    str w1, [x0, #D_BUF_LEN]
+    ret
+SIZE_FUNC(asmgz_dyn_shift)
+
+.p2align 2
 .globl SYM(asmgz_dyn_prepare)
 HIDDEN(asmgz_dyn_prepare)
 TYPE_FUNC(asmgz_dyn_prepare)
-# -----| count tokens and choose stored or dynamic coding
+# -----| tokenize one segment or finish the accumulated block
 SYM(asmgz_dyn_prepare):
-    sub sp, sp, #96
+    sub sp, sp, #112
     stp x19, x20, [sp, #0]
     stp x21, x22, [sp, #16]
     stp x23, x24, [sp, #32]
@@ -552,6 +631,7 @@ SYM(asmgz_dyn_prepare):
     stp x27, x28, [sp, #64]
     stp x29, x30, [sp, #80]
     mov x19, x0
+    cbnz w1, .Ldp_finish_entry
     ldr w0, [x19, #D_LEVEL]
     sub w0, w0, #1
     cmp w0, #8
@@ -560,73 +640,135 @@ SYM(asmgz_dyn_prepare):
 1:
     LOAD_ADDR x1, asmgz_level_maxlen
     ldrh w20, [x1, x0, lsl #1]
-    ADD_OFF x0, x19, D_DYN_LIT_COUNT
-    mov w1, #335
-.Ldp_zero_lit:
-    strh wzr, [x0], #2
-    sub w1, w1, #1
-    cbnz w1, .Ldp_zero_lit
-    ADD_OFF x0, x19, D_HEAD
-    movz w2, #0xffff
-    mov w1, #4096
-.Ldp_zero_head:
-    strh w2, [x0], #2
-    sub w1, w1, #1
-    cbnz w1, .Ldp_zero_head
-    str wzr, [x19, #D_POS]
-    mov w21, #0
-    mov w22, #0
-    mov w24, #0
+    ldr w21, [x19, #D_AUX3]
+    ldr w22, [x19, #D_HIST_LEN]
+    ldr w24, [x19, #D_MATCH_DIST]
     ldr w23, [x19, #D_BUF_LEN]
+    # x30 is saved at [sp, #80] by the prologue. Use it as the chain base and
+    # reload it after the helper calls below.
+    ADD_OFF x30, x19, D_DYN_CHAIN
+    # Clear the hash head table and rebuild it, plus the chain ring, from the
+    # 32 KiB history. The window shift does not need to adjust these again.
+    ADD_OFF x10, x19, D_HEAD
+    movz w0, #0xffff
+    mov w1, #4096
+.Ldp_clear_head:
+    strh w0, [x10], #2
+    subs w1, w1, #1
+    b.ne .Ldp_clear_head
+    cbz w22, .Ldp_rebuild_done
+    ADD_OFF x5, x19, D_WINDOW
+    ADD_OFF x10, x19, D_HEAD
+    movz w14, #0xca6b
+    movk w14, #0x85eb, lsl #16
+    mov w9, #0
+.Ldp_rebuild_loop:
+    ldr w0, [x5, x9]
+    mul w0, w0, w14
+    lsr w0, w0, #20
+    ldrh w1, [x10, x0, lsl #1]
+    strh w9, [x10, x0, lsl #1]
+    and w2, w9, #DEFLATE_CHAIN_MASK
+    strh w1, [x30, x2, lsl #1]
+    add w9, w9, #1
+    cmp w9, w22
+    b.lo .Ldp_rebuild_loop
+.Ldp_rebuild_done:
     cmp w23, #3
     b.lo .Ldp_tail_start
     sub w23, w23, #2
 .Ldp_count_loop:
     cmp w22, w23
     b.hs .Ldp_count_tail
+    # Hash the current 4 bytes and insert the current position.
     ADD_OFF x5, x19, D_WINDOW
     add x6, x5, x22
     ldr w0, [x6]
-    movz w7, #0xca6b
-    movk w7, #0x85eb, lsl #16
-    mul w0, w0, w7
+    movz w14, #0xca6b
+    movk w14, #0x85eb, lsl #16
+    mul w0, w0, w14
     lsr w0, w0, #20
-    cbz w24, .Ldp_hash_cand
-    cmp w22, w24
-    b.lo .Ldp_hash_cand
-    sub w25, w22, w24
-    add x7, x5, x25
-    ldr w8, [x7]
-    ldr w9, [x6]
-    cmp w8, w9
-    b.ne .Ldp_hash_cand
-    ADD_OFF x10, x19, D_HEAD
-    strh w22, [x10, x0, lsl #1]
-    b .Ldp_match_go
-.Ldp_hash_cand:
     ADD_OFF x10, x19, D_HEAD
     ldrh w25, [x10, x0, lsl #1]
     strh w22, [x10, x0, lsl #1]
-    movz w11, #0xffff
-    cmp w25, w11
-    b.eq .Ldp_count_lit
-    sub w11, w22, w25
-    cmp w11, #32768
-    b.hi .Ldp_count_lit
-    add x7, x5, x25
-    ldrb w8, [x7]
-    ldrb w9, [x6]
-    cmp w8, w9
-    b.ne .Ldp_count_lit
-.Ldp_match_go:
+    and w1, w22, #DEFLATE_CHAIN_MASK
+    strh w25, [x30, x1, lsl #1]
+    # Longest match that fits in this segment and the level limit.
     sub w28, w23, w22
     add w28, w28, #2
     cmp w28, #258
-    b.ls 2f
+    b.ls .Ldp_max_ok
     mov w28, #258
-2:
+.Ldp_max_ok:
     cmp w28, w20
     csel w28, w20, w28, hi
+    # A repeated last distance is checked directly.
+    cbz w24, .Ldp_chain_start
+    cmp w22, w24
+    b.lo .Ldp_chain_start
+    sub w0, w22, w24
+    add x7, x5, x0
+    ldr w1, [x7]
+    ldr w2, [x6]
+    cmp w1, w2
+    b.ne .Ldp_chain_start
+    mov w25, w0
+    mov w27, #2
+    mov w26, #0
+    mov w9, #0
+.Ldp_rep_cmp:
+    ldr x8, [x7, x9]
+    ldr x10, [x6, x9]
+    eor x8, x8, x10
+    cbnz x8, .Ldp_rep_diff
+    add w9, w9, #8
+    cmp w9, w28
+    b.hs .Ldp_rep_cmp_done
+    ldr x8, [x7, x9]
+    ldr x10, [x6, x9]
+    eor x8, x8, x10
+    cbnz x8, .Ldp_rep_diff
+    add w9, w9, #8
+    cmp w9, w28
+    b.lo .Ldp_rep_cmp
+    b .Ldp_rep_cmp_done
+.Ldp_rep_diff:
+    rbit x8, x8
+    clz x8, x8
+    lsr w8, w8, #3
+    add w9, w9, w8
+.Ldp_rep_cmp_done:
+    cmp w9, w28
+    b.ls .Ldp_rep_len_ok
+    mov w9, w28
+.Ldp_rep_len_ok:
+    mov w27, w9
+    mov w26, w24
+    b .Ldp_after_match_found
+.Ldp_chain_start:
+    mov w27, #2
+    mov w26, #0
+    mov w11, #DEFLATE_MAX_CHAIN
+.Ldp_chain_loop:
+    movz w0, #0xffff
+    cmp w25, w0
+    b.eq .Ldp_chain_done
+    cbz w11, .Ldp_chain_done
+    subs w0, w22, w25
+    b.ls .Ldp_chain_done
+    cmp w0, #32768
+    b.hi .Ldp_chain_done
+    add x7, x5, x25
+    ldrb w1, [x7]
+    ldrb w2, [x6]
+    cmp w1, w2
+    b.eq .Ldp_chain_cmp
+    mov w1, #DEFLATE_MAX_CHAIN
+    cmp w11, w1
+    b.ne .Ldp_chain_next
+    mov w11, #DEFLATE_CHAIN_GATE
+    b .Ldp_chain_next
+.Ldp_chain_cmp:
     mov w9, #0
 .Ldp_cmp8:
     ldr x8, [x7, x9]
@@ -650,75 +792,136 @@ SYM(asmgz_dyn_prepare):
     lsr w8, w8, #3
     add w9, w9, w8
 .Ldp_cmp_done:
-    mov w27, w9
-    cmp w27, w28
-    b.ls 3f
-    mov w27, w28
-3:
-    cmp w27, #3
-    b.lo .Ldp_count_lit
-    cmp w27, w28
-    b.hs .Ldp_emit_match
-    add w11, w22, #1
-    cmp w11, w23
-    b.hs .Ldp_emit_match
-    ADD_OFF x5, x19, D_WINDOW
-    add x12, x5, x11
-    ldr w0, [x12]
-    movz w1, #0xca6b
-    movk w1, #0x85eb, lsl #16
-    mul w0, w0, w1
-    lsr w0, w0, #20
-    ADD_OFF x14, x19, D_HEAD
-    ldrh w15, [x14, x0, lsl #1]
-    movz w0, #0xffff
-    cmp w15, w0
-    b.eq .Ldp_emit_match
-    add x16, x5, x15
-    ldrb w0, [x16]
-    ldrb w1, [x12]
-    cmp w0, w1
-    b.ne .Ldp_emit_match
-    sub w17, w23, w11
-    add w17, w17, #2
-    cmp w17, #258
-    b.ls 4f
-    mov w17, #258
-4:
-    cmp w17, w20
-    csel w17, w20, w17, hi
-    mov w9, #0
-.Ldp_lazy_cmp:
-    ldr x0, [x16, x9]
-    ldr x1, [x12, x9]
-    eor x0, x0, x1
-    cbnz x0, .Ldp_lazy_diff
-    add w9, w9, #8
-    cmp w9, w17
-    b.hs .Ldp_lazy_done
-    ldr x0, [x16, x9]
-    ldr x1, [x12, x9]
-    eor x0, x0, x1
-    cbnz x0, .Ldp_lazy_diff
-    add w9, w9, #8
-    cmp w9, w17
-    b.lo .Ldp_lazy_cmp
-    b .Ldp_lazy_done
-.Ldp_lazy_diff:
-    rbit x0, x0
-    clz x0, x0
-    lsr w0, w0, #3
-    add w9, w9, w0
-.Ldp_lazy_done:
-    cmp w9, w17
-    b.ls 5f
-    mov w9, w17
-5:
+    cmp w9, w28
+    b.ls .Ldp_len_ok
+    mov w9, w28
+.Ldp_len_ok:
     cmp w9, w27
-    b.hi .Ldp_count_lit
-.Ldp_emit_match:
+    b.ls .Ldp_chain_next
+    mov w27, w9
     sub w26, w22, w25
+    cmp w9, w28
+    b.hs .Ldp_chain_done
+.Ldp_chain_next:
+    sub w11, w11, #1
+    sub w0, w22, w25
+    cmp w0, #DEFLATE_CHAIN_SIZE
+    b.hs .Ldp_chain_done
+    mov w12, w25
+    and w13, w25, #DEFLATE_CHAIN_MASK
+    ldrh w25, [x30, x13, lsl #1]
+    cmp w25, w12
+    b.hs .Ldp_chain_done
+    b .Ldp_chain_loop
+.Ldp_chain_done:
+    cbz w26, .Ldp_count_lit
+.Ldp_after_match_found:
+    # Lazy check at the next position when the match can still grow.
+    cmp w27, w28
+    b.hs .Ldp_emit_match
+    add w0, w22, #1
+    cmp w0, w23
+    b.hs .Ldp_emit_match
+    str w27, [sp, #96]
+    str w26, [sp, #100]
+    sub w28, w23, w22
+    add w28, w28, #1
+    cmp w28, #258
+    b.ls .Ldp_lazy_max_ok
+    mov w28, #258
+.Ldp_lazy_max_ok:
+    cmp w28, w20
+    csel w28, w20, w28, hi
+    ADD_OFF x5, x19, D_WINDOW
+    add x6, x5, x22
+    add x6, x6, #1
+    ldr w0, [x6]
+    movz w14, #0xca6b
+    movk w14, #0x85eb, lsl #16
+    mul w0, w0, w14
+    lsr w0, w0, #20
+    ADD_OFF x10, x19, D_HEAD
+    ldrh w25, [x10, x0, lsl #1]
+    ldr w27, [sp, #96]
+    mov w26, #0
+    mov w11, #DEFLATE_MAX_CHAIN
+.Ldp_lazy_loop:
+    movz w0, #0xffff
+    cmp w25, w0
+    b.eq .Ldp_lazy_done
+    cbz w11, .Ldp_lazy_done
+    add w0, w22, #1
+    subs w0, w0, w25
+    b.ls .Ldp_lazy_done
+    cmp w0, #32768
+    b.hi .Ldp_lazy_done
+    add x7, x5, x25
+    ldrb w1, [x7]
+    ldrb w2, [x6]
+    cmp w1, w2
+    b.eq .Ldp_lazy_cmp
+    mov w1, #DEFLATE_MAX_CHAIN
+    cmp w11, w1
+    b.ne .Ldp_lazy_next
+    mov w11, #DEFLATE_CHAIN_GATE
+    b .Ldp_lazy_next
+.Ldp_lazy_cmp:
+    mov w9, #0
+.Ldp_lazy_cmp8:
+    ldr x8, [x7, x9]
+    ldr x10, [x6, x9]
+    eor x8, x8, x10
+    cbnz x8, .Ldp_lazy_diff
+    add w9, w9, #8
+    cmp w9, w28
+    b.hs .Ldp_lazy_cmp_done
+    ldr x8, [x7, x9]
+    ldr x10, [x6, x9]
+    eor x8, x8, x10
+    cbnz x8, .Ldp_lazy_diff
+    add w9, w9, #8
+    cmp w9, w28
+    b.lo .Ldp_lazy_cmp8
+    b .Ldp_lazy_cmp_done
+.Ldp_lazy_diff:
+    rbit x8, x8
+    clz x8, x8
+    lsr w8, w8, #3
+    add w9, w9, w8
+.Ldp_lazy_cmp_done:
+    cmp w9, w28
+    b.ls .Ldp_lazy_len_ok
+    mov w9, w28
+.Ldp_lazy_len_ok:
+    cmp w9, w27
+    b.ls .Ldp_lazy_next
+    mov w27, w9
+    add w0, w22, #1
+    sub w26, w0, w25
+    cmp w9, w28
+    b.hs .Ldp_lazy_done
+.Ldp_lazy_next:
+    sub w11, w11, #1
+    add w0, w22, #1
+    sub w0, w0, w25
+    cmp w0, #DEFLATE_CHAIN_SIZE
+    b.hs .Ldp_lazy_done
+    mov w12, w25
+    and w13, w25, #DEFLATE_CHAIN_MASK
+    ldrh w25, [x30, x13, lsl #1]
+    cmp w25, w12
+    b.hs .Ldp_lazy_done
+    b .Ldp_lazy_loop
+.Ldp_lazy_done:
+    ldr w0, [sp, #96]
+    cmp w27, w0
+    b.hi .Ldp_count_lit
+    mov w27, w0
+    ldr w26, [sp, #100]
+.Ldp_emit_match:
     mov w24, w26
+    mov w8, #1
+    str w8, [x19, #D_AUX]
     ADD_OFF x6, x19, D_DYN_TOKENS
     add x6, x6, x21
     mov w7, #0x8000
@@ -726,8 +929,7 @@ SYM(asmgz_dyn_prepare):
     strh w7, [x6]
     strh w26, [x6, #2]
     add w21, w21, #4
-    # Insert interior match positions for short matches only. Stop at
-    # buf_len - 3 so each 4-byte hash load stays inside the block.
+    # Insert interior match positions for short matches only.
     cmp w27, #32
     b.hi .Ldp_ins_done
     add w0, w22, #1
@@ -746,7 +948,10 @@ SYM(asmgz_dyn_prepare):
     ldr w3, [x5, x0]
     mul w3, w3, w4
     lsr w3, w3, #20
+    ldrh w6, [x10, x3, lsl #1]
     strh w0, [x10, x3, lsl #1]
+    and w7, w0, #DEFLATE_CHAIN_MASK
+    strh w6, [x30, x7, lsl #1]
     add w0, w0, #1
     cmp w0, w1
     b.lo .Ldp_emit_hash_loop
@@ -764,6 +969,8 @@ SYM(asmgz_dyn_prepare):
     ldrh w6, [x5, x0, lsl #1]
     add w6, w6, #1
     strh w6, [x5, x0, lsl #1]
+    # Reload the chain base after the helper calls clobbered x30.
+    ADD_OFF x30, x19, D_DYN_CHAIN
     b .Ldp_count_loop
 .Ldp_count_lit:
     ADD_OFF x5, x19, D_WINDOW
@@ -798,8 +1005,10 @@ SYM(asmgz_dyn_prepare):
     cmp w22, w23
     b.lo .Ldp_tail_lit
 .Ldp_count_done:
-    str w22, [x19, #D_POS]
     str w21, [x19, #D_AUX3]
+    str w24, [x19, #D_MATCH_DIST]
+    b .Ldp_ret
+.Ldp_finish_entry:
     ADD_OFF x5, x19, D_DYN_LIT_COUNT
     ldrh w6, [x5, #512]
     add w6, w6, #1
@@ -1076,6 +1285,16 @@ SYM(asmgz_dyn_prepare):
 .Ldp_wrle_done:
     mov x0, x19
     bl SYM(asmgz_dyn_stored_cost)
+    # Matched stored blocks copy raw bytes from the 32 KiB window.
+    ldr w1, [x19, #D_POS]
+    cmp w1, #32768
+    b.ls .Ldp_cost_check
+    movz w2, #0xffff
+    cmp w1, w2
+    b.hi .Ldp_sel_dyn
+    ldr w1, [x19, #D_AUX]
+    cbnz w1, .Ldp_sel_dyn
+.Ldp_cost_check:
     cmp w0, w22
     b.hs .Ldp_sel_dyn
     mov w0, #1
@@ -1084,6 +1303,19 @@ SYM(asmgz_dyn_prepare):
     mov w0, #2
     b .Ldp_ret
 .Ldp_fallback:
+    # Stored fallback can only copy from the window when the block fits.
+    ldr w1, [x19, #D_POS]
+    cmp w1, #32768
+    b.ls .Ldp_fb_stored
+    movz w2, #0xffff
+    cmp w1, w2
+    b.hi .Ldp_fb_bad
+    ldr w1, [x19, #D_AUX]
+    cbz w1, .Ldp_fb_stored
+.Ldp_fb_bad:
+    mov w0, #-1
+    b .Ldp_ret
+.Ldp_fb_stored:
     mov w0, #1
 .Ldp_ret:
     ldp x29, x30, [sp, #80]
@@ -1092,7 +1324,7 @@ SYM(asmgz_dyn_prepare):
     ldp x23, x24, [sp, #32]
     ldp x21, x22, [sp, #16]
     ldp x19, x20, [sp, #0]
-    add sp, sp, #96
+    add sp, sp, #112
     ret
 SIZE_FUNC(asmgz_dyn_prepare)
 
@@ -1269,17 +1501,29 @@ SYM(asmgz_deflate):
 .Ldf_head_raw:
     b .Ldf_head_done
 .Ldf_head_done:
+    str wzr, [x19, #D_HIST_LEN]
+    str wzr, [x19, #D_MATCH_DIST]
+    ADD_OFF x0, x19, D_HEAD
+    movz w2, #0xffff
+    mov w1, #4096
+.Ldf_head_zero:
+    strh w2, [x0], #2
+    sub w1, w1, #1
+    cbnz w1, .Ldf_head_zero
+    mov x0, x19
+    bl SYM(asmgz_dyn_clear_block)
     mov w0, #DF_FILL
     str w0, [x19, #D_PHASE]
 .Ldf_fill:
 .Ldf_fill_loop:
     ldr w4, [x19, #D_BUF_LEN]
-    movz w6, #0xffff
+    ldr w6, [x19, #D_HIST_LEN]
+    movz w7, #0x7fff
+    add w6, w6, w7
     cmp w4, w6
     b.hs .Ldf_fill_ready
     ldr x5, [x19, #D_INLEFT]
     cbz x5, .Ldf_fill_ready
-    movz w6, #0xffff
     sub w6, w6, w4
     cmp x5, x6
     csel x6, x5, x6, lo
@@ -1338,30 +1582,56 @@ SYM(asmgz_deflate):
     b .Ldf_fill_loop
 .Ldf_fill_ready:
     ldr w0, [x19, #D_BUF_LEN]
-    movz w1, #0xffff
-    cmp w0, w1
-    b.eq .Ldf_fill_block
+    ldr w1, [x19, #D_HIST_LEN]
+    sub w0, w0, w1
+    cbz w0, .Ldf_no_segment
+    movz w2, #0x7fff
+    cmp w0, w2
+    b.eq .Ldf_do_segment
+    ldr w2, [x19, #D_FINISHING]
+    cbz w2, .Ldef_need_in
+    b .Ldf_do_segment
+.Ldf_no_segment:
     ldr w0, [x19, #D_FINISHING]
     cbz w0, .Ldef_need_in
-    ldr x0, [x19, #D_INLEFT]
-    cbnz x0, .Ldef_need_in
-.Ldf_fill_block:
-    mov w25, #0
-    ldr w0, [x19, #D_FINISHING]
-    cbz w0, .Ldf_set_final
-    ldr x0, [x19, #D_INLEFT]
-    cbnz x0, .Ldf_set_final
     mov w25, #1
+    b .Ldf_set_final
+.Ldf_do_segment:
+    ldr w1, [x19, #D_POS]
+    add w1, w1, w0
+    str w1, [x19, #D_POS]
+    mov x0, x19
+    mov w1, #0
+    bl SYM(asmgz_dyn_prepare)
+    mov x0, x19
+    bl SYM(asmgz_dyn_shift)
+    ldr w0, [x19, #D_FINISHING]
+    cbz w0, .Ldf_check_cap
+    ldr x0, [x19, #D_INLEFT]
+    cbnz x0, .Ldf_check_cap
+    mov w25, #1
+    b .Ldf_set_final
+.Ldf_check_cap:
+    ldr w0, [x19, #D_AUX3]
+    MOV64 x1, DEFLATE_TOKEN_FLUSH
+    cmp w0, w1
+    b.ls .Ldf_fill
+    mov w25, #0
 .Ldf_set_final:
     str w25, [x19, #D_BLOCK_FINAL]
     mov w0, #DF_BLOCK
     str w0, [x19, #D_PHASE]
 .Ldf_block:
     mov x0, x19
+    mov w1, #1
     bl SYM(asmgz_dyn_prepare)
     cmp w0, #2
     b.eq .Ldf_choose_dynamic
+    cmp w0, #1
+    b.ne .Ldef_err_state
 .Ldf_choose_stored:
+    ldr w0, [x19, #D_POS]
+    str w0, [x19, #D_AUX2]
     str wzr, [x19, #D_POS]
     mov w0, #DF_ST_HDR
     str w0, [x19, #D_PHASE]
@@ -1381,7 +1651,7 @@ SYM(asmgz_deflate):
     neg w4, w4
     and w4, w4, #7
     add w2, w4, #3
-    ldr w0, [x19, #D_BUF_LEN]
+    ldr w0, [x19, #D_AUX2]
     uxth w1, w0
     mvn w3, w1
     and w3, w3, #0xffff
@@ -1401,7 +1671,7 @@ SYM(asmgz_deflate):
     ldr w0, [x19, #D_OCNT]
     cbnz w0, .Ldef_need_out
 .Ldf_st_copy_loop:
-    ldr w4, [x19, #D_BUF_LEN]
+    ldr w4, [x19, #D_AUX2]
     ldr w5, [x19, #D_POS]
     sub w4, w4, w5
     cbz w4, .Ldf_st_copy_done
@@ -1410,9 +1680,28 @@ SYM(asmgz_deflate):
     mov w7, w4
     cmp x6, x7
     csel x7, x6, x7, lo
-    ADD_OFF x8, x19, D_WINDOW
-    add x8, x8, x5
     ldr x9, [x19, #D_OUTPTR]
+    ldr w10, [x19, #D_AUX]
+    cbnz w10, .Ldf_st_copy_window
+    ADD_OFF x8, x19, D_DYN_TOKENS
+    add x8, x8, x5, lsl #1
+    mov x10, x8
+    mov x11, x9
+    mov x12, x7
+.Ldf_st_copy_lit:
+    ldrb w13, [x10]
+    strb w13, [x11], #1
+    add x10, x10, #2
+    subs x12, x12, #1
+    b.ne .Ldf_st_copy_lit
+    b .Ldf_st_copy_advance
+.Ldf_st_copy_window:
+    ldr w10, [x19, #D_HIST_LEN]
+    ldr w11, [x19, #D_AUX2]
+    sub w10, w10, w11
+    add w10, w10, w5
+    ADD_OFF x8, x19, D_WINDOW
+    add x8, x8, x10
     mov x10, x8
     mov x11, x9
     mov x12, x7
@@ -1696,9 +1985,8 @@ SYM(asmgz_deflate):
     str w0, [x19, #D_PHASE]
     b .Ldef_dispatch
 .Ldf_next:
-    str wzr, [x19, #D_BUF_LEN]
-    str wzr, [x19, #D_POS]
-    str wzr, [x19, #D_BLOCK_FINAL]
+    mov x0, x19
+    bl SYM(asmgz_dyn_clear_block)
     mov w0, #DF_FILL
     str w0, [x19, #D_PHASE]
     b .Ldef_dispatch

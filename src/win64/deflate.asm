@@ -25,6 +25,7 @@ D_BUF_LEN EQU 20
 D_POS EQU 24
 D_BLOCK_FINAL EQU 28
 D_HDR_IDX EQU 32
+D_HIST_LEN EQU D_HDR_IDX
 D_TR_IDX EQU 36
 D_MATCH_DIST EQU 40
 D_CRC_OPT EQU 44
@@ -81,6 +82,24 @@ DF_DYN_CL EQU 10
 DF_DYN_RLE EQU 11
 DF_DYN_TOK EQU 12
 DF_DYN_EOB EQU 13
+
+; -----| sliding-history limits
+DEFLATE_HISTORY EQU 32768
+DEFLATE_SEGMENT EQU 32767
+; The token cache holds 131072 bytes. Tokens use the first 98304 bytes and the
+; last 32768 bytes hold a 16384-entry hash-chain ring for the recent 16 KiB of
+; window history. One full segment adds at most 65534 token bytes.
+DEFLATE_CHAIN_SIZE EQU 16384
+DEFLATE_CHAIN_MASK EQU 16383
+DEFLATE_CHAIN_BASE EQU 98304
+DEFLATE_TOKEN_FLUSH EQU 32770
+; Search at most 16 chain entries. A first-byte mismatch on the first
+; candidate limits the chain to 4 candidates in total. The search stops when
+; the best match reaches the maximum match length for the position.
+DEFLATE_MAX_CHAIN EQU 16
+DEFLATE_CHAIN_GATE EQU 4
+DEFLATE_STORED_MAX EQU 65535
+D_DYN_CHAIN EQU D_DYN_TOKENS + DEFLATE_CHAIN_BASE
 
 .code
 ; -----| flush full bytes from the bit buffer
@@ -188,7 +207,7 @@ asmgz_dyn_stored_cost:
     add ecx, 3
     neg ecx
     and ecx, 7
-    mov edx, dword ptr [rdi + D_BUF_LEN]
+    mov edx, dword ptr [rdi + D_POS]
     shl edx, 3
     lea edx, [rdx + rcx + 35]
     ret
@@ -519,8 +538,56 @@ L_dbc_done:
     pop r12
     pop rbx
     ret
-; -----| count tokens and choose stored or dynamic coding
-asmgz_dyn_prepare:
+; -----| clear per-block token state and symbol counts
+asmgz_dyn_clear_block:
+    mov dword ptr [rdi + D_POS], 0
+    mov dword ptr [rdi + D_AUX], 0
+    mov dword ptr [rdi + D_AUX3], 0
+    mov dword ptr [rdi + D_BLOCK_FINAL], 0
+    lea rdi, [rdi + D_DYN_LIT_COUNT]
+    xor eax, eax
+    mov ecx, 335
+    rep stosw
+    ret
+; -----| keep the last 32 KiB of window history and fix hash positions
+asmgz_dyn_shift:
+    push rbx
+    push r12
+    mov rbx, rdi
+    mov eax, dword ptr [rbx + D_BUF_LEN]
+    cmp eax, DEFLATE_HISTORY
+    jbe L_sh_keep
+    lea r12d, [rax - DEFLATE_HISTORY]
+    lea rsi, [rbx + r12 + D_WINDOW]
+    lea rdi, [rbx + D_WINDOW]
+    mov ecx, DEFLATE_HISTORY
+    rep movsb
+    lea rdi, [rbx + D_HEAD]
+    xor ecx, ecx
+L_sh_loop:
+    movzx eax, word ptr [rdi + rcx*2]
+    cmp eax, 0ffffh
+    je L_sh_next
+    cmp eax, r12d
+    jb L_sh_drop
+    sub eax, r12d
+    mov word ptr [rdi + rcx*2], ax
+    jmp L_sh_next
+L_sh_drop:
+    mov word ptr [rdi + rcx*2], 0ffffh
+L_sh_next:
+    inc ecx
+    cmp ecx, D_HEAD_COUNT
+    jb L_sh_loop
+    mov eax, DEFLATE_HISTORY
+L_sh_keep:
+    mov dword ptr [rbx + D_HIST_LEN], eax
+    mov dword ptr [rbx + D_BUF_LEN], eax
+    pop r12
+    pop rbx
+    ret
+; -----| tokenize one input segment into packed tokens
+asmgz_dyn_tokenize:
     push rbx
     push rbp
     push r12
@@ -532,206 +599,356 @@ asmgz_dyn_prepare:
     mov eax, dword ptr [rbx + D_LEVEL]
     dec eax
     cmp eax, 8
-    jbe L_dp_level_ok
+    jbe L_dp_tk_level_ok
     mov eax, 8
-L_dp_level_ok:
+L_dp_tk_level_ok:
     lea rdx, asmgz_level_maxlen
     movzx ebp, word ptr [rdx + rax*2]
-    lea rdi, [rbx + D_DYN_LIT_COUNT]
-    xor eax, eax
-    mov ecx, 335
-    rep stosw
-    lea rdi, [rbx + D_HEAD]
+    mov r12d, dword ptr [rbx + D_AUX3]
+    mov r13d, dword ptr [rbx + D_HIST_LEN]
+    mov edi, dword ptr [rbx + D_MATCH_DIST]
+    mov r14d, dword ptr [rbx + D_BUF_LEN]
+    ; Clear the hash head table and rebuild it, plus the chain ring, from the
+    ; 32 KiB history. The window shift does not need to adjust these again.
+    lea rdx, [rbx + D_HEAD]
     mov eax, 0ffffh
     mov ecx, D_HEAD_COUNT
-    rep stosw
-    mov dword ptr [rbx + D_POS], 0
-    xor r12d, r12d
-    xor r13d, r13d
-    xor edi, edi
-    mov r14d, dword ptr [rbx + D_BUF_LEN]
-    cmp r14d, 3
-    jb L_dp_tail_start
-    sub r14d, 2
-L_dp_count_loop:
-    cmp r13d, r14d
-    jae L_dp_count_tail
-    mov eax, dword ptr [rbx + r13 + D_WINDOW]
+L_dp_tk_clear_head:
+    mov word ptr [rdx], ax
+    add rdx, 2
+    dec ecx
+    jnz L_dp_tk_clear_head
+    test r13d, r13d
+    jz L_dp_tk_rebuild_done
+    lea r8, [rbx + D_WINDOW]
+    xor r11d, r11d
+L_dp_tk_rebuild_loop:
+    mov eax, dword ptr [r8 + r11]
     imul eax, eax, -7A143595h
     shr eax, 20
+    movzx ecx, word ptr [rbx + rax*2 + D_HEAD]
+    mov word ptr [rbx + rax*2 + D_HEAD], r11w
+    mov edx, r11d
+    and edx, DEFLATE_CHAIN_MASK
+    mov word ptr [rbx + rdx*2 + D_DYN_CHAIN], cx
+    inc r11d
+    cmp r11d, r13d
+    jb L_dp_tk_rebuild_loop
+L_dp_tk_rebuild_done:
+    cmp r14d, 3
+    jb L_dp_tk_tail_start
+    sub r14d, 2
+L_dp_tk_count_loop:
+    cmp r13d, r14d
+    jae L_dp_tk_count_tail
+    ; Hash the current 4 bytes and insert the current position.
     lea rdx, [rbx + r13 + D_WINDOW]
-    test edi, edi
-    jz L_dp_hash_cand
-    cmp r13d, edi
-    jb L_dp_hash_cand
-    mov ecx, r13d
-    sub ecx, edi
-    mov r11d, dword ptr [rbx + rcx + D_WINDOW]
-    cmp r11d, dword ptr [rdx]
-    jne L_dp_hash_cand
-    mov word ptr [rbx + rax*2 + D_HEAD], r13w
-    lea rsi, [rbx + rcx + D_WINDOW]
-    jmp L_dp_match_go
-L_dp_hash_cand:
+    mov eax, dword ptr [rdx]
+    imul eax, eax, -7A143595h
+    shr eax, 20
     movzx ecx, word ptr [rbx + rax*2 + D_HEAD]
     mov word ptr [rbx + rax*2 + D_HEAD], r13w
-    cmp ecx, 0ffffh
-    je L_dp_count_lit
-    mov r11d, r13d
-    sub r11d, ecx
-    cmp r11d, 32768
-    ja L_dp_count_lit
-    lea rsi, [rbx + rcx + D_WINDOW]
-    mov r11b, byte ptr [rsi]
-    cmp r11b, byte ptr [rdx]
-    jne L_dp_count_lit
-L_dp_match_go:
-    mov r9d, r14d
-    sub r9d, r13d
-    add r9d, 2
-    cmp r9d, 258
-    jbe L_dp_max_ok
-    mov r9d, 258
-L_dp_max_ok:
-    cmp r9d, ebp
-    cmova r9d, ebp
+    mov r10d, r13d
+    and r10d, DEFLATE_CHAIN_MASK
+    mov word ptr [rbx + r10*2 + D_DYN_CHAIN], cx
+    ; Longest match that fits in this segment and the level limit.
+    mov r10d, r14d
+    sub r10d, r13d
+    add r10d, 2
+    cmp r10d, 258
+    jbe L_dp_tk_max_ok
+    mov r10d, 258
+L_dp_tk_max_ok:
+    cmp r10d, ebp
+    cmova r10d, ebp
+    ; A repeated last distance is checked directly.
+    test edi, edi
+    jz L_dp_tk_chain_start
+    cmp r13d, edi
+    jb L_dp_tk_chain_start
+    mov r9d, r13d
+    sub r9d, edi
+    lea rsi, [rbx + r9 + D_WINDOW]
+    mov r11d, dword ptr [rsi]
+    cmp r11d, dword ptr [rdx]
+    jne L_dp_tk_chain_start
+    mov ecx, r9d
+    mov r9d, 2
+    xor r15d, r15d
     xor eax, eax
-L_dp_cmp8:
+L_dp_tk_rep_cmp:
     mov r11, qword ptr [rsi + rax]
     xor r11, qword ptr [rdx + rax]
-    jnz L_dp_diff
+    jnz L_dp_tk_rep_diff
     add eax, 8
-    cmp eax, r9d
-    jae L_dp_cmp_done
+    cmp eax, r10d
+    jae L_dp_tk_rep_cmp_done
     mov r11, qword ptr [rsi + rax]
     xor r11, qword ptr [rdx + rax]
-    jnz L_dp_diff
+    jnz L_dp_tk_rep_diff
     add eax, 8
-    cmp eax, r9d
-    jb L_dp_cmp8
-    jmp L_dp_cmp_done
-L_dp_diff:
+    cmp eax, r10d
+    jb L_dp_tk_rep_cmp
+    jmp L_dp_tk_rep_cmp_done
+L_dp_tk_rep_diff:
     bsf r11, r11
     shr r11d, 3
     add eax, r11d
-L_dp_cmp_done:
+L_dp_tk_rep_cmp_done:
+    cmp eax, r10d
+    jbe L_dp_tk_rep_len_ok
+    mov eax, r10d
+L_dp_tk_rep_len_ok:
+    mov r9d, eax
+    mov r15d, edi
+    jmp L_dp_tk_after_match_found
+L_dp_tk_chain_start:
+    mov r9d, 2
+    xor r15d, r15d
+    mov r8d, DEFLATE_MAX_CHAIN
+L_dp_tk_chain_loop:
+    cmp ecx, 0ffffh
+    je L_dp_tk_chain_done
+    test r8d, r8d
+    jz L_dp_tk_chain_done
+    mov eax, r13d
+    sub eax, ecx
+    jbe L_dp_tk_chain_done
+    cmp eax, 32768
+    ja L_dp_tk_chain_done
+    lea rsi, [rbx + rcx + D_WINDOW]
+    mov r11b, byte ptr [rsi]
+    cmp r11b, byte ptr [rdx]
+    je L_dp_tk_chain_cmp
+    cmp r8d, DEFLATE_MAX_CHAIN
+    jne L_dp_tk_chain_next
+    mov r8d, DEFLATE_CHAIN_GATE
+    jmp L_dp_tk_chain_next
+L_dp_tk_chain_cmp:
+    xor eax, eax
+L_dp_tk_cmp8:
+    mov r11, qword ptr [rsi + rax]
+    xor r11, qword ptr [rdx + rax]
+    jnz L_dp_tk_diff
+    add eax, 8
+    cmp eax, r10d
+    jae L_dp_tk_cmp_done
+    mov r11, qword ptr [rsi + rax]
+    xor r11, qword ptr [rdx + rax]
+    jnz L_dp_tk_diff
+    add eax, 8
+    cmp eax, r10d
+    jb L_dp_tk_cmp8
+    jmp L_dp_tk_cmp_done
+L_dp_tk_diff:
+    bsf r11, r11
+    shr r11d, 3
+    add eax, r11d
+L_dp_tk_cmp_done:
+    cmp eax, r10d
+    jbe L_dp_tk_len_ok
+    mov eax, r10d
+L_dp_tk_len_ok:
     cmp eax, r9d
-    jbe L_dp_len_ok
-    mov eax, r9d
-L_dp_len_ok:
-    cmp eax, 3
-    jb L_dp_count_lit
-    cmp eax, r9d
-    jae L_dp_emit_match
-    lea r10d, [r13d + 1]
-    cmp r10d, r14d
-    jae L_dp_emit_match
-    mov r8d, dword ptr [rbx + r10 + D_WINDOW]
-    imul r8d, r8d, -7A143595h
-    shr r8d, 20
-    movzx r11d, word ptr [rbx + r8*2 + D_HEAD]
-    cmp r11d, 0ffffh
-    je L_dp_emit_match
-    lea rsi, [rbx + r11 + D_WINDOW]
-    lea rdx, [rbx + r10 + D_WINDOW]
-    mov r8b, byte ptr [rsi]
-    cmp r8b, byte ptr [rdx]
-    jne L_dp_emit_match
-    mov r9d, r14d
-    sub r9d, r10d
-    add r9d, 2
-    cmp r9d, 258
-    jbe L_dp_lazy_max_ok
-    mov r9d, 258
-L_dp_lazy_max_ok:
-    cmp r9d, ebp
-    cmova r9d, ebp
-    xor r11d, r11d
-L_dp_lazy_cmp:
-    mov r8, qword ptr [rsi + r11]
-    xor r8, qword ptr [rdx + r11]
-    jnz L_dp_lazy_diff
-    add r11d, 8
-    cmp r11d, r9d
-    jae L_dp_lazy_done
-    mov r8, qword ptr [rsi + r11]
-    xor r8, qword ptr [rdx + r11]
-    jnz L_dp_lazy_diff
-    add r11d, 8
-    cmp r11d, r9d
-    jb L_dp_lazy_cmp
-    jmp L_dp_lazy_done
-L_dp_lazy_diff:
-    bsf r8, r8
-    shr r8d, 3
-    add r11d, r8d
-L_dp_lazy_done:
-    cmp r11d, r9d
-    jbe L_dp_lazy_ok
-    mov r11d, r9d
-L_dp_lazy_ok:
-    cmp r11d, eax
-    ja L_dp_count_lit
-L_dp_emit_match:
+    jbe L_dp_tk_chain_next
+    mov r9d, eax
     mov r15d, r13d
     sub r15d, ecx
+    cmp eax, r10d
+    jae L_dp_tk_chain_done
+L_dp_tk_chain_next:
+    dec r8d
+    mov eax, r13d
+    sub eax, ecx
+    cmp eax, DEFLATE_CHAIN_SIZE
+    jae L_dp_tk_chain_done
+    mov esi, ecx
+    mov eax, ecx
+    and eax, DEFLATE_CHAIN_MASK
+    movzx ecx, word ptr [rbx + rax*2 + D_DYN_CHAIN]
+    cmp ecx, esi
+    jae L_dp_tk_chain_done
+    jmp L_dp_tk_chain_loop
+L_dp_tk_chain_done:
+    test r15d, r15d
+    jz L_dp_tk_count_lit
+L_dp_tk_after_match_found:
+    ; Lazy check at the next position when the match can still grow.
+    cmp r9d, r10d
+    jae L_dp_tk_emit_match
+    lea eax, [r13 + 1]
+    cmp eax, r14d
+    jae L_dp_tk_emit_match
+    mov dword ptr [rsp + 32], r9d
+    mov dword ptr [rsp + 36], r15d
+    mov r10d, r14d
+    sub r10d, r13d
+    add r10d, 1
+    cmp r10d, 258
+    jbe L_dp_tk_lazy_max_ok
+    mov r10d, 258
+L_dp_tk_lazy_max_ok:
+    cmp r10d, ebp
+    cmova r10d, ebp
+    lea rdx, [rbx + r13 + D_WINDOW + 1]
+    mov eax, dword ptr [rdx]
+    imul eax, eax, -7A143595h
+    shr eax, 20
+    movzx ecx, word ptr [rbx + rax*2 + D_HEAD]
+    mov r9d, dword ptr [rsp + 32]
+    xor r15d, r15d
+    mov r8d, DEFLATE_MAX_CHAIN
+L_dp_tk_lazy_loop:
+    cmp ecx, 0ffffh
+    je L_dp_tk_lazy_done
+    test r8d, r8d
+    jz L_dp_tk_lazy_done
+    lea eax, [r13 + 1]
+    sub eax, ecx
+    jbe L_dp_tk_lazy_done
+    cmp eax, 32768
+    ja L_dp_tk_lazy_done
+    lea rsi, [rbx + rcx + D_WINDOW]
+    mov r11b, byte ptr [rsi]
+    cmp r11b, byte ptr [rdx]
+    je L_dp_tk_lazy_cmp
+    cmp r8d, DEFLATE_MAX_CHAIN
+    jne L_dp_tk_lazy_next
+    mov r8d, DEFLATE_CHAIN_GATE
+    jmp L_dp_tk_lazy_next
+L_dp_tk_lazy_cmp:
+    xor eax, eax
+L_dp_tk_lazy_cmp8:
+    mov r11, qword ptr [rsi + rax]
+    xor r11, qword ptr [rdx + rax]
+    jnz L_dp_tk_lazy_diff
+    add eax, 8
+    cmp eax, r10d
+    jae L_dp_tk_lazy_cmp_done
+    mov r11, qword ptr [rsi + rax]
+    xor r11, qword ptr [rdx + rax]
+    jnz L_dp_tk_lazy_diff
+    add eax, 8
+    cmp eax, r10d
+    jb L_dp_tk_lazy_cmp8
+    jmp L_dp_tk_lazy_cmp_done
+L_dp_tk_lazy_diff:
+    bsf r11, r11
+    shr r11d, 3
+    add eax, r11d
+L_dp_tk_lazy_cmp_done:
+    cmp eax, r10d
+    jbe L_dp_tk_lazy_len_ok
+    mov eax, r10d
+L_dp_tk_lazy_len_ok:
+    cmp eax, r9d
+    jbe L_dp_tk_lazy_next
+    mov r9d, eax
+    lea r15d, [r13 + 1]
+    sub r15d, ecx
+    cmp eax, r10d
+    jae L_dp_tk_lazy_done
+L_dp_tk_lazy_next:
+    dec r8d
+    lea eax, [r13 + 1]
+    sub eax, ecx
+    cmp eax, DEFLATE_CHAIN_SIZE
+    jae L_dp_tk_lazy_done
+    mov esi, ecx
+    mov eax, ecx
+    and eax, DEFLATE_CHAIN_MASK
+    movzx ecx, word ptr [rbx + rax*2 + D_DYN_CHAIN]
+    cmp ecx, esi
+    jae L_dp_tk_lazy_done
+    jmp L_dp_tk_lazy_loop
+L_dp_tk_lazy_done:
+    cmp r9d, dword ptr [rsp + 32]
+    ja L_dp_tk_count_lit
+    mov r9d, dword ptr [rsp + 32]
+    mov r15d, dword ptr [rsp + 36]
+L_dp_tk_emit_match:
     mov edi, r15d
-    lea r11d, [eax + 8000h]
+    mov dword ptr [rbx + D_AUX], 1
+    mov r11d, r9d
+    or r11d, 8000h
     mov word ptr [rbx + r12 + D_DYN_TOKENS], r11w
     mov word ptr [rbx + r12 + D_DYN_TOKENS + 2], r15w
     add r12d, 4
-    ; Insert interior match positions for short matches only. Stop at
-    ; buf_len - 3 so each 4-byte hash load stays inside the block.
-    cmp eax, 32
-    ja L_dp_ins_done
-    lea ecx, [r13d + 1]
-    lea r9d, [r13d + eax]
+    ; Insert interior positions for short matches only.
+    cmp r9d, 32
+    ja L_dp_tk_ins_done
+    lea ecx, [r13 + 1]
+    lea r8d, [r13 + r9]
     mov r10d, dword ptr [rbx + D_BUF_LEN]
     sub r10d, 3
-    cmp r9d, r10d
-    cmova r9d, r10d
+    cmp r8d, r10d
+    cmova r8d, r10d
     lea rsi, [rbx + D_WINDOW]
-    cmp ecx, r9d
-    jae L_dp_ins_done
-L_dp_emit_hash_loop:
-    mov r8d, dword ptr [rsi + rcx]
-    imul r8d, r8d, -7A143595h
-    shr r8d, 20
-    mov word ptr [rbx + r8*2 + D_HEAD], cx
+    cmp ecx, r8d
+    jae L_dp_tk_ins_done
+L_dp_tk_emit_hash_loop:
+    mov eax, dword ptr [rsi + rcx]
+    imul eax, eax, -7A143595h
+    shr eax, 20
+    movzx r10d, word ptr [rbx + rax*2 + D_HEAD]
+    mov word ptr [rbx + rax*2 + D_HEAD], cx
+    mov r11d, ecx
+    and r11d, DEFLATE_CHAIN_MASK
+    mov word ptr [rbx + r11*2 + D_DYN_CHAIN], r10w
     inc ecx
-    cmp ecx, r9d
-    jb L_dp_emit_hash_loop
-L_dp_ins_done:
-    add r13d, eax
+    cmp ecx, r8d
+    jb L_dp_tk_emit_hash_loop
+L_dp_tk_ins_done:
+    add r13d, r9d
+    mov eax, r9d
     call asmgz_len_code
     inc word ptr [rbx + rax*2 + D_DYN_LIT_COUNT]
     mov eax, r15d
     call asmgz_dist_code
     inc word ptr [rbx + rax*2 + D_DYN_DIST_COUNT]
-    jmp L_dp_count_loop
-L_dp_count_lit:
+    jmp L_dp_tk_count_loop
+L_dp_tk_count_lit:
     movzx eax, byte ptr [rbx + r13 + D_WINDOW]
     inc word ptr [rbx + rax*2 + D_DYN_LIT_COUNT]
     mov word ptr [rbx + r12 + D_DYN_TOKENS], ax
     add r12d, 2
     inc r13d
-    jmp L_dp_count_loop
-L_dp_count_tail:
+    jmp L_dp_tk_count_loop
+L_dp_tk_count_tail:
     add r14d, 2
-L_dp_tail_start:
+L_dp_tk_tail_start:
     cmp r13d, r14d
-    jae L_dp_count_done
-L_dp_tail_lit:
+    jae L_dp_tk_count_done
+L_dp_tk_tail_lit:
     movzx eax, byte ptr [rbx + r13 + D_WINDOW]
     inc word ptr [rbx + rax*2 + D_DYN_LIT_COUNT]
     mov word ptr [rbx + r12 + D_DYN_TOKENS], ax
     add r12d, 2
     inc r13d
     cmp r13d, r14d
-    jb L_dp_tail_lit
-L_dp_count_done:
-    mov dword ptr [rbx + D_POS], r13d
+    jb L_dp_tk_tail_lit
+L_dp_tk_count_done:
     mov dword ptr [rbx + D_AUX3], r12d
+    mov dword ptr [rbx + D_MATCH_DIST], edi
+    add rsp, 40
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
+    pop rbx
+    ret
+; -----| build trees for the accumulated tokens and choose coding
+asmgz_dyn_finish:
+    push rbx
+    push rbp
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 40
+    mov rbx, rdi
+    mov r12d, dword ptr [rbx + D_AUX3]
     inc word ptr [rbx + 512 + D_DYN_LIT_COUNT]
     lea rdi, [rbx + D_DYN_LIT_COUNT]
     mov esi, 286
@@ -994,6 +1211,14 @@ L_dp_wrle_next:
 L_dp_wrle_done:
     mov rdi, rbx
     call asmgz_dyn_stored_cost
+    ; Matched stored blocks copy raw bytes from the 32 KiB window.
+    cmp dword ptr [rbx + D_POS], DEFLATE_HISTORY
+    jbe L_dp_cost_check
+    cmp dword ptr [rbx + D_POS], DEFLATE_STORED_MAX
+    ja L_dp_sel_dyn
+    cmp dword ptr [rbx + D_AUX], 0
+    jne L_dp_sel_dyn
+L_dp_cost_check:
     cmp edx, r8d
     jae L_dp_sel_dyn
     mov eax, 1
@@ -1002,6 +1227,17 @@ L_dp_sel_dyn:
     mov eax, 2
     jmp L_dp_ret
 L_dp_fallback:
+    ; Stored fallback can only copy from the window when the block fits.
+    cmp dword ptr [rbx + D_POS], DEFLATE_HISTORY
+    jbe L_dp_fb_stored
+    cmp dword ptr [rbx + D_POS], DEFLATE_STORED_MAX
+    ja L_dp_fb_bad
+    cmp dword ptr [rbx + D_AUX], 0
+    je L_dp_fb_stored
+L_dp_fb_bad:
+    mov eax, -1
+    jmp L_dp_ret
+L_dp_fb_stored:
     mov eax, 1
 L_dp_ret:
     add rsp, 40
@@ -1184,16 +1420,27 @@ L_df_head_emit:
 L_df_head_raw:
     jmp L_df_head_done
 L_df_head_done:
+    mov dword ptr [rbx + D_HIST_LEN], 0
+    mov dword ptr [rbx + D_MATCH_DIST], 0
+    lea rdi, [rbx + D_HEAD]
+    mov eax, 0ffffh
+    mov ecx, D_HEAD_COUNT
+    rep stosw
+    mov rdi, rbx
+    sub rsp, 32
+    call asmgz_dyn_clear_block
+    add rsp, 32
     mov dword ptr [rbx + D_PHASE], DF_FILL
 L_df_fill:
 L_df_fill_loop:
     mov ecx, dword ptr [rbx + D_BUF_LEN]
-    cmp ecx, 65535
+    mov eax, dword ptr [rbx + D_HIST_LEN]
+    add eax, DEFLATE_SEGMENT
+    cmp ecx, eax
     jae L_df_fill_ready
     mov rdx, qword ptr [rbx + D_INLEFT]
     test rdx, rdx
     jz L_df_fill_ready
-    mov eax, 65535
     sub eax, ecx
     cmp rdx, rax
     cmovb rax, rdx
@@ -1237,30 +1484,56 @@ L_df_crc_done:
     jmp L_df_fill_loop
 L_df_fill_ready:
     mov eax, dword ptr [rbx + D_BUF_LEN]
-    cmp eax, 65535
-    je L_df_fill_block
+    mov ecx, dword ptr [rbx + D_HIST_LEN]
+    mov edx, eax
+    sub edx, ecx
+    test edx, edx
+    jz L_df_no_segment
+    cmp edx, DEFLATE_SEGMENT
+    je L_df_do_segment
     cmp dword ptr [rbx + D_FINISHING], 0
     je L_def_need_in
-    cmp qword ptr [rbx + D_INLEFT], 0
-    jne L_def_need_in
-L_df_fill_block:
-    xor ecx, ecx
+    jmp L_df_do_segment
+L_df_no_segment:
     cmp dword ptr [rbx + D_FINISHING], 0
-    je L_df_set_final
-    cmp qword ptr [rbx + D_INLEFT], 0
-    jne L_df_set_final
+    je L_def_need_in
     mov ecx, 1
+    jmp L_df_set_final
+L_df_do_segment:
+    add dword ptr [rbx + D_POS], edx
+    mov rdi, rbx
+    sub rsp, 32
+    call asmgz_dyn_tokenize
+    add rsp, 32
+    mov rdi, rbx
+    sub rsp, 32
+    call asmgz_dyn_shift
+    add rsp, 32
+    cmp dword ptr [rbx + D_FINISHING], 0
+    je L_df_check_cap
+    cmp qword ptr [rbx + D_INLEFT], 0
+    jne L_df_check_cap
+    mov ecx, 1
+    jmp L_df_set_final
+L_df_check_cap:
+    cmp dword ptr [rbx + D_AUX3], DEFLATE_TOKEN_FLUSH
+    jbe L_df_fill
+    xor ecx, ecx
 L_df_set_final:
     mov dword ptr [rbx + D_BLOCK_FINAL], ecx
     mov dword ptr [rbx + D_PHASE], DF_BLOCK
 L_df_block:
     mov rdi, rbx
     sub rsp, 32
-    call asmgz_dyn_prepare
+    call asmgz_dyn_finish
     add rsp, 32
     cmp eax, 2
     je L_df_choose_dynamic
+    cmp eax, 1
+    jne L_def_err_state
 L_df_choose_stored:
+    mov eax, dword ptr [rbx + D_POS]
+    mov dword ptr [rbx + D_AUX2], eax
     mov dword ptr [rbx + D_POS], 0
     mov dword ptr [rbx + D_PHASE], DF_ST_HDR
     jmp L_def_dispatch
@@ -1279,7 +1552,7 @@ L_df_st_hdr:
     neg ecx
     and ecx, 7
     lea r8d, [rcx + 3]
-    mov eax, dword ptr [rbx + D_BUF_LEN]
+    mov eax, dword ptr [rbx + D_AUX2]
     movzx eax, ax
     mov edx, eax
     not edx
@@ -1304,7 +1577,7 @@ L_df_st_copy:
     cmp dword ptr [rbx + D_OCNT], 0
     jne L_def_need_out
 L_df_st_copy_loop:
-    mov r9d, dword ptr [rbx + D_BUF_LEN]
+    mov r9d, dword ptr [rbx + D_AUX2]
     sub r9d, dword ptr [rbx + D_POS]
     jz L_df_st_copy_done
     mov r10, qword ptr [rbx + D_OUTLEFT]
@@ -1314,10 +1587,26 @@ L_df_st_copy_loop:
     cmp r10, rcx
     cmovb rcx, r10
     mov r8, rcx
-    mov eax, dword ptr [rbx + D_POS]
-    lea rsi, [rbx + rax + D_WINDOW]
     mov rdi, qword ptr [rbx + D_OUTPTR]
+    cmp dword ptr [rbx + D_AUX], 0
+    jne L_df_st_copy_window
+    mov eax, dword ptr [rbx + D_POS]
+    lea rsi, [rbx + rax*2 + D_DYN_TOKENS]
+L_df_st_copy_lit:
+    mov al, byte ptr [rsi]
+    mov byte ptr [rdi], al
+    add rsi, 2
+    inc rdi
+    dec rcx
+    jnz L_df_st_copy_lit
+    jmp L_df_st_copy_done_bytes
+L_df_st_copy_window:
+    mov eax, dword ptr [rbx + D_HIST_LEN]
+    sub eax, dword ptr [rbx + D_AUX2]
+    add eax, dword ptr [rbx + D_POS]
+    lea rsi, [rbx + rax + D_WINDOW]
     rep movsb
+L_df_st_copy_done_bytes:
     add qword ptr [rbx + D_OUTPTR], r8
     sub qword ptr [rbx + D_OUTLEFT], r8
     add dword ptr [rbx + D_POS], r8d
@@ -1597,9 +1886,10 @@ L_df_pad:
     mov dword ptr [rbx + D_PHASE], DF_TRAILER
     jmp L_def_dispatch
 L_df_next:
-    mov dword ptr [rbx + D_BUF_LEN], 0
-    mov dword ptr [rbx + D_POS], 0
-    mov dword ptr [rbx + D_BLOCK_FINAL], 0
+    mov rdi, rbx
+    sub rsp, 32
+    call asmgz_dyn_clear_block
+    add rsp, 32
     mov dword ptr [rbx + D_PHASE], DF_FILL
     jmp L_def_dispatch
 L_df_trailer:
