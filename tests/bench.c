@@ -266,20 +266,22 @@ static void run_crc_benchmark(void)
     }
 
     printf("\nCRC-32 (hot buffer, incremental update, best of %d runs)\n", reps);
-    printf("  %-8s %14s %14s %14s\n", "size", "asmgz ns/call",
-           "asmgz MB/s", "zlib MB/s");
+    printf("  %-8s %14s %14s %14s %14s\n", "size", "asmgz ns/call",
+           "asmgz MB/s", "zlib MB/s", "miniz MB/s");
     for (size_t k = 0; k < sizeof sizes / sizeof sizes[0]; k++) {
         size_t n = sizes[k];
         int it = iters[k];
         uint32_t check = asmgz_crc32_update(0, buf, n);
-        if (check != (uint32_t)crc32(0, buf, (uInt)n)) {
+        if (check != (uint32_t)crc32(0, buf, (uInt)n) ||
+            check != (uint32_t)mz_crc32(MZ_CRC32_INIT, buf, n)) {
             fprintf(stderr, "CRC-32 mismatch at size %zu\n", n);
             exit(1);
         }
-        double best_a = 1e9, best_z = 1e9;
+        double best_a = 1e9, best_z = 1e9, best_m = 1e9;
         for (int r = 0; r < reps; r++) {
             uint32_t a = 0;
             uLong z = 0;
+            mz_ulong m = 0;
             double t0 = now();
             for (int i = 0; i < it; i++) a = asmgz_crc32_update(a, buf, n);
             double t = now() - t0;
@@ -289,14 +291,19 @@ static void run_crc_benchmark(void)
             for (int i = 0; i < it; i++) z = crc32(z, buf, (uInt)n);
             t = now() - t0;
             if (t < best_z) best_z = t;
-            if (a != (uint32_t)z) {
+
+            t0 = now();
+            for (int i = 0; i < it; i++) m = mz_crc32(m, buf, n);
+            t = now() - t0;
+            if (t < best_m) best_m = t;
+            if (a != (uint32_t)z || a != (uint32_t)m) {
                 fprintf(stderr, "CRC-32 mismatch at size %zu\n", n);
                 exit(1);
             }
         }
         double mb = ((double)n * it) / (1024.0 * 1024.0);
-        printf("  %-8zu %14.2f %14.1f %14.1f\n", n,
-               best_a * 1e9 / it, mb / best_a, mb / best_z);
+        printf("  %-8zu %14.2f %14.1f %14.1f %14.1f\n", n,
+               best_a * 1e9 / it, mb / best_a, mb / best_z, mb / best_m);
     }
     free(buf);
 }
