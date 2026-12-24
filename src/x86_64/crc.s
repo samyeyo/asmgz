@@ -16,6 +16,7 @@
 .globl asmgz_crc_raw
 .hidden asmgz_crc_raw
 # -----| compute raw CRC-32 with the byte table
+.section .text.asmgz_crc_raw,"ax",@progbits
 .type asmgz_crc_raw, @function
 asmgz_crc_raw:
     lea r8, [rip + asmgz_crc_tab]
@@ -36,6 +37,7 @@ asmgz_crc_raw:
 .hidden asmgz_adler32_update
 # -----| update packed Adler-32 (s2 << 16 | s1) over rsi[0..rdx)
 # Uses 5552-byte blocks so the accumulators stay below 2^32.
+.section .text.asmgz_adler32_update,"ax",@progbits
 .type asmgz_adler32_update, @function
 asmgz_adler32_update:
     movzx r8d, ax
@@ -78,6 +80,7 @@ asmgz_adler32_update:
 .globl asmgz_cpu_pclmul
 .hidden asmgz_cpu_pclmul
 # -----| return 1 when CPUID reports PCLMULQDQ
+.section .text.asmgz_cpu_pclmul,"ax",@progbits
 .type asmgz_cpu_pclmul, @function
 asmgz_cpu_pclmul:
 .ifdef ASMGZ_FORCE_CRC_TABLE
@@ -124,6 +127,7 @@ asmgz_cpu_pclmul:
 .globl asmgz_crc_pclmul
 .hidden asmgz_crc_pclmul
 # -----| compute raw CRC-32 with PCLMULQDQ folding
+.section .text.asmgz_crc_pclmul,"ax",@progbits
 .type asmgz_crc_pclmul, @function
 asmgz_crc_pclmul:
     cmp rdx, 64
@@ -238,6 +242,7 @@ asmgz_crc_pclmul:
 .globl asmgz_crc_byte
 .hidden asmgz_crc_byte
 # -----| update raw CRC-32 with one byte
+.section .text.asmgz_crc_byte,"ax",@progbits
 .type asmgz_crc_byte, @function
 asmgz_crc_byte:
     lea r8, [rip + asmgz_crc_tab]
@@ -249,6 +254,7 @@ asmgz_crc_byte:
 .size asmgz_crc_byte, .-asmgz_crc_byte
 .globl asmgz_crc32_update
 # -----| update the public incremental CRC-32
+.section .text.asmgz_crc32_update,"ax",@progbits
 .type asmgz_crc32_update, @function
 asmgz_crc32_update:
     cmp rdx, 64
