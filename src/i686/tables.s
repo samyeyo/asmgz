@@ -134,7 +134,7 @@ asmgz_dist_ebits:
 # -----| compression-level match limits
 .type asmgz_level_maxlen, @object
 asmgz_level_maxlen:
-    .word 16,24,32,48,64,96,128,192,258
+    .word 16,24,32,48,64,258,258,258,258
 .size asmgz_level_maxlen, .-asmgz_level_maxlen
 .globl asmgz_gzip_header
 .hidden asmgz_gzip_header

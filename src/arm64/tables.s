@@ -135,7 +135,7 @@ HIDDEN(asmgz_level_maxlen)
 TYPE_OBJ(asmgz_level_maxlen)
 # -----| compression-level match limits
 SYM(asmgz_level_maxlen):
-    .hword 16,24,32,48,64,96,128,192,258
+    .hword 16,24,32,48,64,258,258,258,258
 SIZE_OBJ(asmgz_level_maxlen)
 
 .globl SYM(asmgz_gzip_header)

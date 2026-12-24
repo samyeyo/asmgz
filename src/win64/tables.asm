@@ -101,7 +101,7 @@ PUBLIC asmgz_dist_ebits
 asmgz_dist_ebits db 0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13
 PUBLIC asmgz_level_maxlen
 ; -----| compression-level match limits
-asmgz_level_maxlen dw 16,24,32,48,64,96,128,192,258
+asmgz_level_maxlen dw 16,24,32,48,64,258,258,258,258
 PUBLIC asmgz_gzip_header
 ; -----| gzip header bytes
 asmgz_gzip_header db 1fh,8bh,08h,00h,0,0,0,0,00h,03h

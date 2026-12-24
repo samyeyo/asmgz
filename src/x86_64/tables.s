@@ -4,6 +4,7 @@
 
 .section .rodata
 
+.section .rodata.asmgz_rev4,"a",@progbits
 .p2align 4
 .globl asmgz_rev4
 .hidden asmgz_rev4
@@ -12,6 +13,7 @@
 asmgz_rev4:
     .byte 0x0,0x8,0x4,0xc,0x2,0xa,0x6,0xe,0x1,0x9,0x5,0xd,0x3,0xb,0x7,0xf
 .size asmgz_rev4, .-asmgz_rev4
+.section .rodata.asmgz_crc_tab,"a",@progbits
 .p2align 4
 .globl asmgz_crc_tab
 .hidden asmgz_crc_tab
@@ -83,6 +85,7 @@ asmgz_crc_tab:
     .long 0xb3667a2e, 0xc4614ab8, 0x5d681b02, 0x2a6f2b94
     .long 0xb40bbe37, 0xc30c8ea1, 0x5a05df1b, 0x2d02ef8d
 .size asmgz_crc_tab, .-asmgz_crc_tab
+.section .rodata.asmgz_pclmul_k,"a",@progbits
 .p2align 4
 .globl asmgz_pclmul_k
 .hidden asmgz_pclmul_k
@@ -98,10 +101,12 @@ asmgz_pclmul_k:
 .globl asmgz_cl_order
 .hidden asmgz_cl_order
 # -----| dynamic Huffman code-length order
+.section .rodata.asmgz_cl_order,"a",@progbits
 .type asmgz_cl_order, @object
 asmgz_cl_order:
     .byte 16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15
 .size asmgz_cl_order, .-asmgz_cl_order
+.section .rodata.asmgz_len_base,"a",@progbits
 .p2align 1
 .globl asmgz_len_base
 .hidden asmgz_len_base
@@ -112,10 +117,12 @@ asmgz_len_base:
 .size asmgz_len_base, .-asmgz_len_base
 .globl asmgz_len_ebits
 .hidden asmgz_len_ebits
+.section .rodata.asmgz_len_ebits,"a",@progbits
 .type asmgz_len_ebits, @object
 asmgz_len_ebits:
     .byte 0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0
 .size asmgz_len_ebits, .-asmgz_len_ebits
+.section .rodata.asmgz_dist_base,"a",@progbits
 .p2align 1
 .globl asmgz_dist_base
 .hidden asmgz_dist_base
@@ -125,6 +132,7 @@ asmgz_dist_base:
 .size asmgz_dist_base, .-asmgz_dist_base
 .globl asmgz_dist_ebits
 .hidden asmgz_dist_ebits
+.section .rodata.asmgz_dist_ebits,"a",@progbits
 .type asmgz_dist_ebits, @object
 asmgz_dist_ebits:
     .byte 0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13
@@ -132,13 +140,15 @@ asmgz_dist_ebits:
 .globl asmgz_level_maxlen
 .hidden asmgz_level_maxlen
 # -----| compression-level match limits
+.section .rodata.asmgz_level_maxlen,"a",@progbits
 .type asmgz_level_maxlen, @object
 asmgz_level_maxlen:
-    .word 16,24,32,48,64,96,128,192,258
+    .word 16,24,32,48,64,258,258,258,258
 .size asmgz_level_maxlen, .-asmgz_level_maxlen
 .globl asmgz_gzip_header
 .hidden asmgz_gzip_header
 # -----| gzip header bytes
+.section .rodata.asmgz_gzip_header,"a",@progbits
 .type asmgz_gzip_header, @object
 asmgz_gzip_header:
     .byte 0x1f,0x8b,0x08,0x00,0,0,0,0,0x00,0x03
@@ -146,6 +156,7 @@ asmgz_gzip_header:
 .globl asmgz_zlib_header
 .hidden asmgz_zlib_header
 # -----| zlib header bytes: CMF=0x78, FLG=0x01 (FCHECK valid, FDICT clear)
+.section .rodata.asmgz_zlib_header,"a",@progbits
 .type asmgz_zlib_header, @object
 asmgz_zlib_header:
     .byte 0x78,0x01
