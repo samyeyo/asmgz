@@ -26,30 +26,16 @@ Tiny pure-assembly compression library
 
 </div>
 
-A small, pure-assembly compression library.
-Asmgz implements DEFLATE (RFC 1951) with gzip (RFC 1952), zlib (RFC 1950), and raw DEFLATE framing in hand-written
-assembly for x86-64, i686, ARM64, and Windows.
+A small compression library written in assembly. It packs and unpacks files in the common gzip, zlib, and raw formats on x86-64, x86 32-bit, and ARM64 computers, including Linux, macOS, iOS, Android, and Windows.
 
 ## Features
 
-- No C wrapper, libc calls, heap allocation, or mutable global state. Targets that detect CRC support at run time keep one 4-byte cached CRC feature flag in `.bss`.
-- Caller-owned compressor and decompressor state. The library is thread-safe
-  when each stream uses its own state. Concurrent first calls use an atomic
-  claim so the CRC feature check runs once.
-- Streaming API with 1-byte input and output support.
-- Stored, fixed-Huffman, and dynamic-Huffman blocks; levels 1 to 9.
-- gzip, zlib, and raw DEFLATE framing. gzip remains the default; select a
-  format with `asmgz_deflate_init_format` or `asmgz_inflate_init_format`.
-- gzip CRC-32 and ISIZE verification; zlib header validation and Adler-32
-  verification; raw DEFLATE has no header, trailer, or checksum. zlib `FDICT`
-  streams are rejected with `ASMGZ_ERR_UNSUPPORTED`.
-- gzip headers with `FTEXT`, `FEXTRA`, `FNAME`, `FCOMMENT`, and `FHCRC`.
-- Fast CRC-32 with PCLMULQDQ or ARMv8 PMULL, plus a byte-table fallback.
-- Shared per-target Adler-32 helper for zlib deflate and inflate.
-- Fast compression and decompression compared with zlib and miniz.
-- Size-first code: around 16 KB (depending on the platform).
-
-Only the first stream is decoded; trailing bytes are left unconsumed for all three formats.
+- Written fully in assembly, with no C layer, no C library calls, and no memory allocation at run time.
+- Reads and writes data one byte at a time, so it can work on streams of any size.
+- Reads and writes all standard compressed block types, with compression levels 1 to 9.
+- Supports gzip (default), zlib, and raw formats.
+- Compresses fast and makes files almost as small as zlib. Unpacks data at about the same speed as zlib and miniz.
+- Small code size: about 16 KB, depending on the platform.
 
 ## Targets
 
@@ -236,4 +222,5 @@ Synthetic results measured on macOS ARM64 (Apple Silicon, native `macos-arm64` b
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Copyright (c) 2027 Tine Samir.
+MIT [LICENSE](LICENSE)
+Copyright (c) 2027 Tine Samir
