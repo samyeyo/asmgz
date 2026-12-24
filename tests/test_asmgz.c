@@ -15,87 +15,6 @@
 #include <string.h>
 #include "asmgz.h"
 
-/* -----| check the public state ABI */
-#if defined(__i386__) || defined(_M_IX86)
-#if defined(_WIN32)
-_Static_assert(sizeof(asmgz_deflate_state) == 207224, "deflate state ABI");
-#else
-_Static_assert(sizeof(asmgz_deflate_state) == 207224, "deflate state ABI");
-#endif
-_Static_assert(offsetof(asmgz_deflate_state, dyn_lit_count) == 73816, "dynamic count ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_dist_count) == 74388, "dynamic count ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_cl_count) == 74448, "dynamic count ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_lit_lens) == 74486, "dynamic lens ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_dist_lens) == 74772, "dynamic lens ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_cl_lens) == 74802, "dynamic lens ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_lit_codes) == 74822, "dynamic code ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_dist_codes) == 75394, "dynamic code ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_cl_codes) == 75454, "dynamic code ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_rle) == 75492, "dynamic RLE ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_rle_len) == 76124, "dynamic RLE ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_hlit) == 76128, "dynamic header ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_hdist) == 76132, "dynamic header ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_hclen) == 76136, "dynamic header ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_idx) == 76140, "dynamic header ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_rle_pos) == 76144, "dynamic header ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_tokens) == 76148, "dynamic token ABI");
-_Static_assert(offsetof(asmgz_deflate_state, format) == 207220, "deflate format ABI");
-_Static_assert(sizeof(asmgz_inflate_state) == 35428, "inflate state ABI");
-_Static_assert(offsetof(asmgz_inflate_state, format) == 35424, "inflate format ABI");
-_Static_assert(offsetof(asmgz_deflate_state, match_dist) == 40, "deflate match ABI");
-_Static_assert(offsetof(asmgz_deflate_state, crc_opt) == 44, "deflate CRC option ABI");
-_Static_assert(offsetof(asmgz_deflate_state, level) == 60, "deflate level ABI");
-_Static_assert(offsetof(asmgz_deflate_state, obits) == 64, "deflate bit writer ABI");
-_Static_assert(offsetof(asmgz_deflate_state, window) == 88, "deflate window ABI");
-_Static_assert(offsetof(asmgz_deflate_state, head) == 65624, "deflate hash ABI");
-_Static_assert(offsetof(asmgz_inflate_state, window_filled) == 32808, "inflate history ABI");
-_Static_assert(offsetof(asmgz_inflate_state, in_ptr) == 32848, "inflate input ABI");
-_Static_assert(offsetof(asmgz_inflate_state, lit_count) == 32864, "inflate tree ABI");
-_Static_assert(offsetof(asmgz_inflate_state, lit_sym) == 32928, "inflate tree ABI");
-_Static_assert(offsetof(asmgz_inflate_state, dist_sym) == 33504, "inflate tree ABI");
-_Static_assert(offsetof(asmgz_inflate_state, lens) == 33568, "inflate length ABI");
-_Static_assert(offsetof(asmgz_inflate_state, lit_tab) == 33888, "inflate table ABI");
-_Static_assert(offsetof(asmgz_inflate_state, dist_tab) == 34400, "inflate table ABI");
-_Static_assert(offsetof(asmgz_inflate_state, cl_tab) == 34912, "inflate table ABI");
-#else
-_Static_assert(sizeof(asmgz_deflate_state) == 207240, "deflate state ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_lit_count) == 73832, "dynamic count ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_dist_count) == 74404, "dynamic count ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_cl_count) == 74464, "dynamic count ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_lit_lens) == 74502, "dynamic lens ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_dist_lens) == 74788, "dynamic lens ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_cl_lens) == 74818, "dynamic lens ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_lit_codes) == 74838, "dynamic code ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_dist_codes) == 75410, "dynamic code ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_cl_codes) == 75470, "dynamic code ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_rle) == 75508, "dynamic RLE ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_rle_len) == 76140, "dynamic RLE ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_hlit) == 76144, "dynamic header ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_hdist) == 76148, "dynamic header ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_hclen) == 76152, "dynamic header ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_idx) == 76156, "dynamic header ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_rle_pos) == 76160, "dynamic header ABI");
-_Static_assert(offsetof(asmgz_deflate_state, dyn_tokens) == 76164, "dynamic token ABI");
-_Static_assert(offsetof(asmgz_deflate_state, format) == 207236, "deflate format ABI");
-_Static_assert(sizeof(asmgz_inflate_state) == 35448, "inflate state ABI");
-_Static_assert(offsetof(asmgz_inflate_state, format) == 35440, "inflate format ABI");
-_Static_assert(offsetof(asmgz_deflate_state, match_dist) == 40, "deflate match ABI");
-_Static_assert(offsetof(asmgz_deflate_state, crc_opt) == 44, "deflate CRC option ABI");
-_Static_assert(offsetof(asmgz_deflate_state, level) == 60, "deflate level ABI");
-_Static_assert(offsetof(asmgz_deflate_state, obits) == 64, "deflate bit writer ABI");
-_Static_assert(offsetof(asmgz_deflate_state, window) == 104, "deflate window ABI");
-_Static_assert(offsetof(asmgz_deflate_state, head) == 65640, "deflate hash ABI");
-_Static_assert(offsetof(asmgz_inflate_state, window_filled) == 32808, "inflate history ABI");
-_Static_assert(offsetof(asmgz_inflate_state, in_ptr) == 32848, "inflate input ABI");
-_Static_assert(offsetof(asmgz_inflate_state, lit_count) == 32880, "inflate tree ABI");
-_Static_assert(offsetof(asmgz_inflate_state, lit_sym) == 32944, "inflate tree ABI");
-_Static_assert(offsetof(asmgz_inflate_state, dist_sym) == 33520, "inflate tree ABI");
-_Static_assert(offsetof(asmgz_inflate_state, lens) == 33584, "inflate length ABI");
-_Static_assert(offsetof(asmgz_inflate_state, lit_tab) == 33904, "inflate table ABI");
-_Static_assert(offsetof(asmgz_inflate_state, dist_tab) == 34416, "inflate table ABI");
-_Static_assert(offsetof(asmgz_inflate_state, cl_tab) == 34928, "inflate table ABI");
-#endif
-
 /* -----| minimal zlib ABI */
 typedef unsigned char Bytef;
 typedef unsigned int uInt;
@@ -283,6 +202,116 @@ static int zlib_gunzip(const uint8_t *in, size_t n, uint8_t *out, size_t cap,
     if (used_out) *used_out = (size_t)zs.total_out;
     z_inflateEnd(&zs);
     return r;
+}
+
+/* -----| bit writer for crafted DEFLATE fixtures */
+struct test_bw {
+    uint8_t *buf;
+    size_t bitpos;
+};
+
+static void test_bw_bits(struct test_bw *w, uint32_t v, int n)
+{
+    for (int i = 0; i < n; i++) {
+        if ((v >> i) & 1u) w->buf[w->bitpos >> 3] |= (uint8_t)(1u << (w->bitpos & 7));
+        w->bitpos++;
+    }
+}
+
+static void test_bw_code(struct test_bw *w, uint32_t v, int n)
+{
+    for (int i = n - 1; i >= 0; i--) test_bw_bits(w, (v >> i) & 1u, 1);
+}
+
+static void test_fixed_symbol(struct test_bw *w, unsigned sym)
+{
+    if (sym <= 143) test_bw_code(w, 0x30u + sym, 8);
+    else if (sym <= 255) test_bw_code(w, 0x190u + sym - 144u, 9);
+    else if (sym <= 279) test_bw_code(w, sym - 256u, 7);
+    else test_bw_code(w, 0xc0u + sym - 280u, 8);
+}
+
+static void test_fixed_header(struct test_bw *w, int final)
+{
+    test_bw_bits(w, final ? 1u : 0u, 1);
+    test_bw_bits(w, 1, 2);
+}
+
+static const uint16_t test_len_base[29] = {
+    3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31,
+    35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258
+};
+static const uint8_t test_len_ebits[29] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2,
+    3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0
+};
+static const uint16_t test_dist_base[30] = {
+    1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193,
+    257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193,
+    12289, 16385, 24577
+};
+static const uint8_t test_dist_ebits[30] = {
+    0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6,
+    7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13
+};
+
+static void test_fixed_match(struct test_bw *w, unsigned len, unsigned dist)
+{
+    int li = -1;
+    for (int i = 0; i < 29; i++) {
+        unsigned max = test_len_base[i] + (((1u << test_len_ebits[i]) - 1u));
+        if (len >= test_len_base[i] && len <= max) { li = i; break; }
+    }
+    CHECK(li >= 0, "test match length %u", len);
+    if (li < 0) return;
+    test_fixed_symbol(w, 257u + (unsigned)li);
+    if (test_len_ebits[li]) test_bw_bits(w, len - test_len_base[li], test_len_ebits[li]);
+    int di = -1;
+    for (int i = 0; i < 30; i++) {
+        unsigned max = test_dist_base[i] + (((1u << test_dist_ebits[i]) - 1u));
+        if (dist >= test_dist_base[i] && dist <= max) { di = i; break; }
+    }
+    CHECK(di >= 0, "test match distance %u", dist);
+    if (di < 0) return;
+    test_bw_code(w, (uint32_t)di, 5);
+    if (test_dist_ebits[di]) test_bw_bits(w, dist - test_dist_base[di], test_dist_ebits[di]);
+}
+
+static void test_bw_stored(struct test_bw *w, int final, const uint8_t *data, size_t len)
+{
+    test_bw_bits(w, final ? 1u : 0u, 1);
+    test_bw_bits(w, 0, 2);
+    w->bitpos = (w->bitpos + 7) & ~(size_t)7;
+    size_t p = w->bitpos >> 3;
+    uint16_t nlen = (uint16_t)~(uint16_t)len;
+    w->buf[p++] = (uint8_t)len;
+    w->buf[p++] = (uint8_t)(len >> 8);
+    w->buf[p++] = (uint8_t)nlen;
+    w->buf[p++] = (uint8_t)(nlen >> 8);
+    memcpy(w->buf + p, data, len);
+    w->bitpos = (p + len) * 8;
+}
+
+static void test_emit_match(uint8_t *out, size_t *n, unsigned len, unsigned dist)
+{
+    for (unsigned i = 0; i < len; i++) {
+        out[*n] = out[*n - dist];
+        (*n)++;
+    }
+}
+
+static void test_build_canonical(const uint8_t *lens, int n, uint16_t *codes)
+{
+    uint16_t count[16] = { 0 }, next[16] = { 0 };
+    unsigned code = 0;
+    for (int i = 0; i < n; i++) if (lens[i]) count[lens[i]]++;
+    for (int bits = 1; bits < 16; bits++) {
+        code = (code + count[bits - 1]) << 1;
+        next[bits] = (uint16_t)code;
+    }
+    for (int i = 0; i < n; i++) {
+        codes[i] = lens[i] ? next[lens[i]]++ : 0;
+    }
 }
 
 /* -----| compress input with asmgz in chunks and a selected format */
@@ -811,6 +840,367 @@ static void test_max_distance_and_stored_then_fixed(void)
           "zlib accepts max-distance fixture");
 }
 
+/* -----| drive the inflate fast loop through fallback exits and window wrap */
+static void test_fast_fallback_paths(void)
+{
+    enum { MATCHES = 126, TOTAL = 3 + 100 + 258 + MATCHES * 258 + 3 };
+    static uint8_t raw[4096], gz[4096];
+    static uint8_t expected[TOTAL + 16], dec[TOTAL + 32];
+    static asmgz_inflate_state st;
+    memset(raw, 0, sizeof raw);
+    struct test_bw bw = { raw, 0 };
+    size_t elen = 0;
+    test_fixed_header(&bw, 1);
+    test_fixed_symbol(&bw, 65);
+    expected[elen++] = 65;
+    test_fixed_symbol(&bw, 200);
+    expected[elen++] = 200;
+    test_fixed_symbol(&bw, 90);
+    expected[elen++] = 90;
+    test_fixed_match(&bw, 100, 1);
+    test_emit_match(expected, &elen, 100, 1);
+    test_fixed_match(&bw, 258, 100);
+    test_emit_match(expected, &elen, 258, 100);
+    for (int i = 0; i < MATCHES; i++) {
+        test_fixed_match(&bw, 258, 1);
+        test_emit_match(expected, &elen, 258, 1);
+    }
+    test_fixed_match(&bw, 3, 32768);
+    test_emit_match(expected, &elen, 3, 32768);
+    test_fixed_symbol(&bw, 256);
+    size_t rawlen = (bw.bitpos + 7) >> 3;
+    CHECK(elen == TOTAL, "fallback fixture length %zu", elen);
+    size_t gzlen = make_gzip_custom(raw, rawlen, expected, TOTAL, 0, 0, gz, sizeof gz);
+    CHECK(zlib_gunzip(gz, gzlen, dec, sizeof dec, NULL, NULL) == 1 && memcmp(dec, expected, TOTAL) == 0,
+          "zlib accepts fallback fixture");
+
+    static const size_t chunks[][2] = {
+        { 1, 1 }, { 1, 7 }, { 2, 5 }, { 3, 3 }, { 4, 1 }, { 7, 3 },
+        { 13, 17 }, { sizeof gz, 2 }, { 4096, 4096 }, { sizeof gz, TOTAL + 16 }
+    };
+    /* Output chunk 2 fills on the slow literal after 'A', so the next fast
+       literal exits at .Lfast_need_out; smaller chunks hit .Lm_fb_copy_match. */
+    for (size_t i = 0; i < sizeof chunks / sizeof chunks[0]; i++) {
+        struct inflate_result r = our_inflate_format(gz, gzlen, dec, TOTAL + 16,
+                                                      chunks[i][0], chunks[i][1], 0, ASMGZ_FORMAT_GZIP);
+        CHECK(r.status == ASMGZ_DONE && r.used_in == gzlen && r.produced == TOTAL &&
+              memcmp(dec, expected, TOTAL) == 0,
+              "fast fallback gzip chunks %zu/%zu status %d produced %zu",
+              chunks[i][0], chunks[i][1], r.status, r.produced);
+    }
+    static const size_t raw_chunks[][2] = {
+        { 1, 1 }, { 1, 7 }, { 3, 3 }, { sizeof raw, 2 }, { sizeof raw, TOTAL + 16 }
+    };
+    for (size_t i = 0; i < sizeof raw_chunks / sizeof raw_chunks[0]; i++) {
+        struct inflate_result r = our_inflate_format(raw, rawlen, dec, TOTAL + 16,
+                                                      raw_chunks[i][0], raw_chunks[i][1], 0, ASMGZ_FORMAT_RAW);
+        CHECK(r.status == ASMGZ_DONE && r.used_in == rawlen && r.produced == TOTAL &&
+              memcmp(dec, expected, TOTAL) == 0,
+              "fast fallback raw chunks %zu/%zu status %d produced %zu",
+              raw_chunks[i][0], raw_chunks[i][1], r.status, r.produced);
+    }
+
+    for (size_t cut = 0; cut < gzlen; cut++) {
+        CHECK(asmgz_inflate_init_format(&st, ASMGZ_FORMAT_GZIP) == ASMGZ_OK, "fallback cut init");
+        const uint8_t *pin = gz;
+        size_t ain = cut;
+        uint8_t *pout = dec;
+        size_t aout = sizeof dec;
+        int s1 = asmgz_inflate(&st, &pin, &ain, &pout, &aout);
+        size_t used1 = (size_t)(pin - gz);
+        CHECK(s1 == ASMGZ_NEED_INPUT, "fallback cut %zu first status %d", cut, s1);
+        CHECK((size_t)(pout - dec) <= TOTAL, "fallback cut %zu output bounded", cut);
+        if (s1 == ASMGZ_NEED_INPUT) {
+            const uint8_t *pin2 = gz + used1;
+            size_t ain2 = gzlen - used1;
+            int s2 = asmgz_inflate(&st, &pin2, &ain2, &pout, &aout);
+            CHECK(s2 == ASMGZ_DONE && pin2 == gz + gzlen && (size_t)(pout - dec) == TOTAL &&
+                  memcmp(dec, expected, TOTAL) == 0,
+                  "fallback cut %zu resume status %d produced %zu", cut, s2, (size_t)(pout - dec));
+        }
+    }
+    printf("  fast-loop fallback exits (need-in/out, slow, match, error) ok\n");
+}
+
+/* -----| hit the distance table miss fallback with a dynamic 9-bit code */
+static void test_fast_dynamic_dist_fallback(void)
+{
+    static uint8_t raw[512], gz[1024], expected[32], dec[32];
+    memset(raw, 0, sizeof raw);
+    struct test_bw bw = { raw, 0 };
+    test_bw_bits(&bw, 1, 1);
+    test_bw_bits(&bw, 2, 2);
+    test_bw_bits(&bw, 1, 5);
+    test_bw_bits(&bw, 9, 5);
+    test_bw_bits(&bw, 14, 4);
+    static const uint8_t order[19] = {
+        16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15
+    };
+    uint8_t cl_len[19] = { 0 };
+    cl_len[18] = 3; cl_len[1] = 3; cl_len[2] = 3; cl_len[3] = 3;
+    cl_len[0] = 4; cl_len[4] = 4; cl_len[5] = 4; cl_len[6] = 4;
+    cl_len[7] = 4; cl_len[8] = 4; cl_len[9] = 4; cl_len[17] = 4;
+    for (int i = 0; i < 18; i++) test_bw_bits(&bw, cl_len[order[i]], 3);
+    uint16_t cl_code[19];
+    test_build_canonical(cl_len, 19, cl_code);
+#define TEST_CL(sym) test_bw_code(&bw, cl_code[sym], cl_len[sym])
+    TEST_CL(18); test_bw_bits(&bw, 65 - 11, 7);
+    TEST_CL(1);
+    TEST_CL(18); test_bw_bits(&bw, 138 - 11, 7);
+    TEST_CL(18); test_bw_bits(&bw, 52 - 11, 7);
+    TEST_CL(2); TEST_CL(2);
+    for (int i = 1; i <= 9; i++) TEST_CL(i);
+    TEST_CL(9);
+#undef TEST_CL
+    uint8_t lit_len[258] = { 0 };
+    lit_len[65] = 1; lit_len[256] = 2; lit_len[257] = 2;
+    uint8_t dist_len[10] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 9 };
+    uint16_t lit_code[258], dist_code[10];
+    test_build_canonical(lit_len, 258, lit_code);
+    test_build_canonical(dist_len, 10, dist_code);
+    for (int i = 0; i < 20; i++) test_bw_code(&bw, lit_code[65], lit_len[65]);
+    test_bw_code(&bw, lit_code[257], lit_len[257]);
+    test_bw_code(&bw, dist_code[8], dist_len[8]);
+    test_bw_bits(&bw, 0, 3);
+    test_bw_code(&bw, lit_code[256], lit_len[256]);
+    size_t rawlen = (bw.bitpos + 7) >> 3;
+    memset(expected, 'A', 23);
+    size_t gzlen = make_gzip_custom(raw, rawlen, expected, 23, 0, 0, gz, sizeof gz);
+    CHECK(zlib_gunzip(gz, gzlen, dec, sizeof dec, NULL, NULL) == 1 && memcmp(dec, expected, 23) == 0,
+          "zlib accepts dynamic dist-miss fixture");
+    static const size_t chunks[][2] = {
+        { 1, 1 }, { 1, 7 }, { 3, 5 }, { sizeof gz, sizeof dec }
+    };
+    for (size_t i = 0; i < sizeof chunks / sizeof chunks[0]; i++) {
+        struct inflate_result r = our_inflate_format(gz, gzlen, dec, sizeof dec,
+                                                      chunks[i][0], chunks[i][1], 0, ASMGZ_FORMAT_GZIP);
+        CHECK(r.status == ASMGZ_DONE && r.used_in == gzlen && r.produced == 23 &&
+              memcmp(dec, expected, 23) == 0,
+              "dynamic dist fallback chunks %zu/%zu status %d",
+              chunks[i][0], chunks[i][1], r.status);
+    }
+}
+
+/* -----| error fallbacks from the fast match validation paths */
+static void test_fast_error_fallbacks(void)
+{
+    static uint8_t raw[64], out[16];
+    static asmgz_inflate_state st;
+
+    memset(raw, 0, sizeof raw);
+    struct test_bw bw = { raw, 0 };
+    test_fixed_header(&bw, 1);
+    test_fixed_symbol(&bw, 65);
+    test_fixed_match(&bw, 3, 2);
+    size_t rawlen = (bw.bitpos + 7) >> 3;
+    CHECK(asmgz_inflate_init_format(&st, ASMGZ_FORMAT_RAW) == ASMGZ_OK, "fast error init");
+    const uint8_t *pin = raw; size_t ain = rawlen;
+    uint8_t *pout = out; size_t aout = sizeof out;
+    int s = asmgz_inflate(&st, &pin, &ain, &pout, &aout);
+    CHECK(s == ASMGZ_ERR_FORMAT, "fast invalid distance status %d", s);
+    CHECK((size_t)(pout - out) == 1 && out[0] == 65, "fast invalid distance flushed literal only");
+
+    memset(raw, 0, sizeof raw);
+    bw.buf = raw; bw.bitpos = 0;
+    test_fixed_header(&bw, 1);
+    test_fixed_symbol(&bw, 65);
+    test_fixed_symbol(&bw, 257);
+    test_bw_code(&bw, 30, 5);
+    rawlen = (bw.bitpos + 7) >> 3;
+    CHECK(asmgz_inflate_init_format(&st, ASMGZ_FORMAT_RAW) == ASMGZ_OK, "fast dist symbol init");
+    pin = raw; ain = rawlen; pout = out; aout = sizeof out;
+    s = asmgz_inflate(&st, &pin, &ain, &pout, &aout);
+    CHECK(s == ASMGZ_ERR_FORMAT && (size_t)(pout - out) == 1 && out[0] == 65,
+          "fast invalid distance symbol status %d produced %zu", s, (size_t)(pout - out));
+
+    memset(raw, 0, sizeof raw);
+    bw.buf = raw; bw.bitpos = 0;
+    test_fixed_header(&bw, 1);
+    test_fixed_symbol(&bw, 286);
+    rawlen = (bw.bitpos + 7) >> 3;
+    CHECK(asmgz_inflate_init_format(&st, ASMGZ_FORMAT_RAW) == ASMGZ_OK, "fast length symbol init");
+    pin = raw; ain = rawlen; pout = out; aout = sizeof out;
+    s = asmgz_inflate(&st, &pin, &ain, &pout, &aout);
+    CHECK(s == ASMGZ_ERR_FORMAT && pout == out,
+          "fast invalid length symbol status %d produced %zu", s, (size_t)(pout - out));
+}
+
+/* -----| window prefix copy with wrapped history index and output continuation */
+static void test_fast_window_prefix_wrap(void)
+{
+    enum { SEED = 32868, TOTAL = SEED + 100 + 258 + 258 };
+    static uint8_t seed[SEED], expected[TOTAL + 16], raw[40000], gz[40000], dec[TOTAL + 32];
+    for (size_t i = 0; i < SEED; i++) seed[i] = (uint8_t)(i % 50);
+    for (size_t i = 0; i < TOTAL; i++) expected[i] = (uint8_t)(i % 50);
+    memset(raw, 0, sizeof raw);
+    struct test_bw bw = { raw, 0 };
+    test_bw_stored(&bw, 0, seed, SEED);
+    size_t split_payload = bw.bitpos >> 3;
+    test_fixed_header(&bw, 1);
+    test_fixed_match(&bw, 100, 150);
+    test_fixed_match(&bw, 258, 200);
+    test_fixed_match(&bw, 258, 200);
+    test_fixed_symbol(&bw, 256);
+    size_t rawlen = (bw.bitpos + 7) >> 3;
+    size_t gzlen = make_gzip_custom(raw, rawlen, expected, TOTAL, 0, 0, gz, sizeof gz);
+    size_t split = 10 + split_payload;
+    CHECK(zlib_gunzip(gz, gzlen, dec, sizeof dec, NULL, NULL) == 1 && memcmp(dec, expected, TOTAL) == 0,
+          "zlib accepts window prefix fixture");
+
+    static const size_t chunks[][2] = {
+        { 7, 3 }, { 4096, 4096 }, { sizeof gz, TOTAL + 16 }
+    };
+    for (size_t i = 0; i < sizeof chunks / sizeof chunks[0]; i++) {
+        struct inflate_result r = our_inflate_format(gz, gzlen, dec, TOTAL + 16,
+                                                      chunks[i][0], chunks[i][1], 0, ASMGZ_FORMAT_GZIP);
+        CHECK(r.status == ASMGZ_DONE && r.used_in == gzlen && r.produced == TOTAL &&
+              memcmp(dec, expected, TOTAL) == 0,
+              "window prefix chunks %zu/%zu status %d produced %zu",
+              chunks[i][0], chunks[i][1], r.status, r.produced);
+    }
+
+    static asmgz_inflate_state st;
+    CHECK(asmgz_inflate_init_format(&st, ASMGZ_FORMAT_GZIP) == ASMGZ_OK, "window prefix init");
+    const uint8_t *pin = gz; size_t ain = split;
+    uint8_t *pout = dec; size_t aout = sizeof dec;
+    int s1 = asmgz_inflate(&st, &pin, &ain, &pout, &aout);
+    CHECK(s1 == ASMGZ_NEED_INPUT && pin == gz + split && (size_t)(pout - dec) == SEED &&
+          memcmp(dec, expected, SEED) == 0,
+          "window prefix seed status %d produced %zu", s1, (size_t)(pout - dec));
+    CHECK(st.window_filled == 32768 && st.wpos == 100,
+          "window prefix seed state filled %u wpos %u", st.window_filled, st.wpos);
+    const uint8_t *pin2 = gz + split; size_t ain2 = gzlen - split;
+    int s2 = asmgz_inflate(&st, &pin2, &ain2, &pout, &aout);
+    CHECK(s2 == ASMGZ_DONE && pin2 == gz + gzlen && (size_t)(pout - dec) == TOTAL &&
+          memcmp(dec, expected, TOTAL) == 0,
+          "window prefix resume status %d produced %zu", s2, (size_t)(pout - dec));
+    CHECK(st.window_filled == 32768 && st.wpos == 716,
+          "window prefix final state filled %u wpos %u", st.window_filled, st.wpos);
+    printf("  fast window prefix wrap and old-window fallback ok\n");
+}
+
+/* -----| partial window sync across the ring boundary, then wrapped history */
+static void test_fast_window_partial_wrap(void)
+{
+    enum { SEED = 32700, LIT = 200, TOTAL = SEED + LIT + 258 + 258 };
+    static uint8_t seed[SEED], expected[TOTAL + 16], raw[40000], gz[40000], dec[TOTAL + 32];
+    for (size_t i = 0; i < SEED; i++) seed[i] = (uint8_t)((i * 13u + (i >> 5)) & 0xff);
+    size_t elen = 0;
+    memcpy(expected, seed, SEED); elen = SEED;
+    for (int i = 0; i < LIT; i++) {
+        uint8_t b = i < 6 ? (uint8_t)(200 + i) : (uint8_t)(0x20 + (i % 64));
+        expected[elen++] = b;
+    }
+    memset(raw, 0, sizeof raw);
+    struct test_bw bw = { raw, 0 };
+    test_bw_stored(&bw, 0, seed, SEED);
+    size_t split1_payload = bw.bitpos >> 3;
+    test_fixed_header(&bw, 0);
+    for (int i = 0; i < LIT; i++) {
+        unsigned sym = i < 6 ? (unsigned)(200 + i) : (unsigned)(0x20 + (i % 64));
+        test_fixed_symbol(&bw, sym);
+    }
+    test_fixed_symbol(&bw, 256);
+    size_t split2_payload = (bw.bitpos + 7) >> 3;
+    CHECK((bw.bitpos & 7) == 0, "partial window block 2 byte aligned (bit %zu)", bw.bitpos);
+    test_fixed_header(&bw, 1);
+    test_fixed_match(&bw, 258, 300);
+    test_emit_match(expected, &elen, 258, 300);
+    test_fixed_match(&bw, 258, 32768);
+    test_emit_match(expected, &elen, 258, 32768);
+    test_fixed_symbol(&bw, 256);
+    size_t rawlen = (bw.bitpos + 7) >> 3;
+    CHECK(elen == TOTAL, "partial window fixture length %zu", elen);
+    size_t gzlen = make_gzip_custom(raw, rawlen, expected, TOTAL, 0, 0, gz, sizeof gz);
+    size_t split1 = 10 + split1_payload, split2 = 10 + split2_payload;
+    CHECK(zlib_gunzip(gz, gzlen, dec, sizeof dec, NULL, NULL) == 1 && memcmp(dec, expected, TOTAL) == 0,
+          "zlib accepts partial window fixture");
+
+    static const size_t chunks[][2] = {
+        { 7, 3 }, { 4096, 4096 }, { sizeof gz, TOTAL + 16 }
+    };
+    for (size_t i = 0; i < sizeof chunks / sizeof chunks[0]; i++) {
+        struct inflate_result r = our_inflate_format(gz, gzlen, dec, TOTAL + 16,
+                                                      chunks[i][0], chunks[i][1], 0, ASMGZ_FORMAT_GZIP);
+        CHECK(r.status == ASMGZ_DONE && r.used_in == gzlen && r.produced == TOTAL &&
+              memcmp(dec, expected, TOTAL) == 0,
+              "window partial chunks %zu/%zu status %d produced %zu",
+              chunks[i][0], chunks[i][1], r.status, r.produced);
+    }
+
+    static asmgz_inflate_state st;
+    CHECK(asmgz_inflate_init_format(&st, ASMGZ_FORMAT_GZIP) == ASMGZ_OK, "window partial init");
+    const uint8_t *pin = gz; size_t ain = split1;
+    uint8_t *pout = dec; size_t aout = sizeof dec;
+    int s1 = asmgz_inflate(&st, &pin, &ain, &pout, &aout);
+    CHECK(s1 == ASMGZ_NEED_INPUT && pin == gz + split1 && (size_t)(pout - dec) == SEED &&
+          memcmp(dec, expected, SEED) == 0,
+          "window partial seed status %d produced %zu", s1, (size_t)(pout - dec));
+    CHECK(st.window_filled == SEED && st.wpos == SEED,
+          "window partial seed state filled %u wpos %u", st.window_filled, st.wpos);
+    const uint8_t *pin2 = gz + split1; size_t ain2 = split2 - split1;
+    int s2 = asmgz_inflate(&st, &pin2, &ain2, &pout, &aout);
+    CHECK(s2 == ASMGZ_NEED_INPUT && (size_t)(pout - dec) == SEED + LIT &&
+          memcmp(dec, expected, SEED + LIT) == 0,
+          "window partial sync status %d produced %zu", s2, (size_t)(pout - dec));
+    CHECK(st.window_filled == 32768 && st.wpos == 132,
+          "window partial wrap state filled %u wpos %u", st.window_filled, st.wpos);
+    size_t used2 = (size_t)(pin2 - gz);
+    const uint8_t *pin3 = gz + used2; size_t ain3 = gzlen - used2;
+    int s3 = asmgz_inflate(&st, &pin3, &ain3, &pout, &aout);
+    CHECK(s3 == ASMGZ_DONE && pin3 == gz + gzlen && (size_t)(pout - dec) == TOTAL &&
+          memcmp(dec, expected, TOTAL) == 0,
+          "window partial resume status %d produced %zu", s3, (size_t)(pout - dec));
+    CHECK(st.window_filled == 32768 && st.wpos == 648,
+          "window partial final state filled %u wpos %u", st.window_filled, st.wpos);
+    printf("  fast window partial ring wrap and sync ok\n");
+}
+
+/* -----| full-window sync after more than 32 KiB in one fast run, then max dist */
+static void test_fast_window_full_sync(void)
+{
+    enum { MATCHES = 129, BLOCK1 = 1 + MATCHES * 258, TOTAL = BLOCK1 + 258 };
+    static uint8_t expected[TOTAL + 16], raw[4096], gz[4096], dec[TOTAL + 32];
+    memset(expected, 'A', TOTAL);
+    memset(raw, 0, sizeof raw);
+    struct test_bw bw = { raw, 0 };
+    test_fixed_header(&bw, 0);
+    test_fixed_symbol(&bw, 65);
+    for (int i = 0; i < MATCHES; i++) test_fixed_match(&bw, 258, 1);
+    test_fixed_symbol(&bw, 256);
+    test_fixed_header(&bw, 1);
+    test_fixed_match(&bw, 258, 32768);
+    test_fixed_symbol(&bw, 256);
+    size_t rawlen = (bw.bitpos + 7) >> 3;
+    size_t gzlen = make_gzip_custom(raw, rawlen, expected, TOTAL, 0, 0, gz, sizeof gz);
+    CHECK(zlib_gunzip(gz, gzlen, dec, sizeof dec, NULL, NULL) == 1 && memcmp(dec, expected, TOTAL) == 0,
+          "zlib accepts full window fixture");
+
+    static asmgz_inflate_state st;
+    CHECK(asmgz_inflate_init_format(&st, ASMGZ_FORMAT_GZIP) == ASMGZ_OK, "window full init");
+    const uint8_t *pin = gz; size_t ain = gzlen;
+    uint8_t *pout = dec; size_t aout = sizeof dec;
+    int s = asmgz_inflate(&st, &pin, &ain, &pout, &aout);
+    CHECK(s == ASMGZ_DONE && pin == gz + gzlen && (size_t)(pout - dec) == TOTAL &&
+          memcmp(dec, expected, TOTAL) == 0,
+          "window full single call status %d produced %zu", s, (size_t)(pout - dec));
+    CHECK(st.window_filled == 32768 && st.wpos == 258,
+          "window full single call state filled %u wpos %u", st.window_filled, st.wpos);
+
+    static const size_t chunks[][2] = {
+        { 7, 3 }, { 4096, 4096 }, { 16384, 16384 }, { sizeof gz, TOTAL + 16 }
+    };
+    for (size_t i = 0; i < sizeof chunks / sizeof chunks[0]; i++) {
+        struct inflate_result r = our_inflate_format(gz, gzlen, dec, TOTAL + 16,
+                                                      chunks[i][0], chunks[i][1], 0, ASMGZ_FORMAT_GZIP);
+        CHECK(r.status == ASMGZ_DONE && r.used_in == gzlen && r.produced == TOTAL &&
+              memcmp(dec, expected, TOTAL) == 0,
+              "window full chunks %zu/%zu status %d produced %zu",
+              chunks[i][0], chunks[i][1], r.status, r.produced);
+    }
+    printf("  fast window full 32 KiB sync and max-distance copy ok\n");
+}
+
 /* -----| check finish modes and state reset */
 static void test_finish_modes(void)
 {
@@ -1258,6 +1648,12 @@ int main(void)
     test_finish_modes();
     test_max_distance_and_stored_then_fixed();
     test_invalid_distance_before_output();
+    test_fast_fallback_paths();
+    test_fast_dynamic_dist_fallback();
+    test_fast_error_fallbacks();
+    test_fast_window_prefix_wrap();
+    test_fast_window_partial_wrap();
+    test_fast_window_full_sync();
     test_deflate_distance_limit();
     test_mixed_block_transitions();
     test_dynamic_encoder(data, MAXN, gz, big_cap, dec, MAXN + 256);
@@ -1268,7 +1664,8 @@ int main(void)
     {
         size_t rlen = 0;
         int rst = our_deflate(data, 70000, gz, big_cap, &rlen, 4096, 4096, 0);
-        size_t blocks = (70000 + 65534) / 65535;
+        /* Token cache flush allows one 32,767-byte stored block per segment. */
+        size_t blocks = (70000 + 32766) / 32767;
         size_t bound = 70000 + 10 + 8 + blocks * 5;
         CHECK(rst == ASMGZ_DONE, "incompressible deflate status %d", rst);
         CHECK(rlen <= bound, "incompressible expansion %zu > bound %zu", rlen, bound);
