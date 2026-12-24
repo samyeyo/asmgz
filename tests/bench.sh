@@ -4,23 +4,41 @@
 # MIT License
 set -eu
 
-case "$(uname -s)" in
-Linux) ;;
-*)
-    echo "bench.sh supports Linux x86-64 only" >&2
-    exit 1
+OS=$(uname -s)
+ARCH=$(uname -m)
+TARGET=
+BENCH_CFLAGS=
+
+case "$OS:$ARCH" in
+Linux:x86_64|Linux:amd64)
+    if [ "$(uname -o 2>/dev/null || true)" = Android ]; then
+        echo "bench.sh supports ARM64 on Android" >&2
+        exit 1
+    fi
+    TARGET=linux-x86_64
     ;;
-esac
-case "$(uname -m)" in
-x86_64|amd64) ;;
+Linux:i386|Linux:i486|Linux:i586|Linux:i686)
+    TARGET=linux-i686
+    BENCH_CFLAGS=-m32
+    ;;
+Linux:aarch64|Linux:arm64)
+    if [ "$(uname -o 2>/dev/null || true)" = Android ]; then
+        TARGET=android-arm64
+    else
+        TARGET=linux-arm64
+    fi
+    ;;
+Darwin:arm64)
+    TARGET=macos-arm64
+    ;;
 *)
-    echo "bench.sh supports Linux x86-64 only" >&2
+    echo "bench.sh supports Linux x86-64, i686, ARM64, macOS ARM64, and Android ARM64 only (found $OS $ARCH)" >&2
     exit 1
     ;;
 esac
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-BUILD=${ASMGZ_BENCH_DIR:-"${TMPDIR:-/tmp}/asmgz-bench"}
+BUILD="${ASMGZ_BENCH_DIR:-${TMPDIR:-/tmp}/asmgz-bench}/$TARGET"
 ZLIB_VER=1.3.1
 MINIZ_VER=3.0.2
 ZLIB_URL="https://github.com/madler/zlib/releases/download/v${ZLIB_VER}/zlib-${ZLIB_VER}.tar.gz"
@@ -28,7 +46,7 @@ MINIZ_URL="https://github.com/richgel999/miniz/releases/download/${MINIZ_VER}/mi
 CC=${CC:-cc}
 JOBS=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}
 
-for tool in "$CC" make as tar unzip; do
+for tool in "$CC" make ar tar unzip; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         echo "missing required tool: $tool" >&2
         exit 1
@@ -64,7 +82,12 @@ if [ ! -f "$ZLIB_DIR/libz.a" ]; then
     echo "Building zlib ${ZLIB_VER}" >&2
     rm -rf "$ZLIB_DIR"
     tar -xzf "$ZLIB_TGZ" -C "$BUILD"
-    (cd "$ZLIB_DIR" && ./configure --static >/dev/null && make -j"$JOBS" libz.a >/dev/null)
+    if [ -n "$BENCH_CFLAGS" ]; then
+        (cd "$ZLIB_DIR" && CFLAGS="$BENCH_CFLAGS" LDFLAGS="$BENCH_CFLAGS" \
+            ./configure --static >/dev/null && make -j"$JOBS" libz.a >/dev/null)
+    else
+        (cd "$ZLIB_DIR" && ./configure --static >/dev/null && make -j"$JOBS" libz.a >/dev/null)
+    fi
 fi
 
 MINIZ_DIR="$BUILD/miniz-${MINIZ_VER}"
@@ -74,16 +97,16 @@ if [ ! -f "$MINIZ_DIR/miniz.o" ]; then
     rm -rf "$MINIZ_DIR"
     mkdir -p "$MINIZ_DIR"
     unzip -q -o "$MINIZ_ZIP" -d "$MINIZ_DIR"
-    $CC -O2 $MINIZ_FLAGS -c "$MINIZ_DIR/miniz.c" -o "$MINIZ_DIR/miniz.o"
+    $CC $BENCH_CFLAGS -O2 $MINIZ_FLAGS -c "$MINIZ_DIR/miniz.c" -o "$MINIZ_DIR/miniz.o"
 fi
 
-echo "Building asmgz" >&2
-"$ROOT/build.sh" >/dev/null
+echo "Building asmgz ($TARGET)" >&2
+"$ROOT/build.sh" --target="$TARGET" >/dev/null
 
 BENCH_BIN="$BUILD/bench_asmgz"
 echo "Compiling benchmark" >&2
-$CC -O2 -I"$ROOT/src" -I"$ZLIB_DIR" -I"$MINIZ_DIR" \
-    "$ROOT/tests/bench.c" "$ROOT/build/linux-x86_64/libasmgz.a" "$MINIZ_DIR/miniz.o" "$ZLIB_DIR/libz.a" \
+$CC $BENCH_CFLAGS -O2 -I"$ROOT/src" -I"$ZLIB_DIR" -I"$MINIZ_DIR" \
+    "$ROOT/tests/bench.c" "$ROOT/build/$TARGET/libasmgz.a" "$MINIZ_DIR/miniz.o" "$ZLIB_DIR/libz.a" \
     -o "$BENCH_BIN"
 
 echo "Running benchmark" >&2

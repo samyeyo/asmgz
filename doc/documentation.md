@@ -212,23 +212,23 @@ Use `sizeof` in your program and recompile after an update.
 
 `tests/test_asmgz.c` compares every stream path against zlib at run time. It loads `libz.so.1` on Linux, `libz.1.dylib` on macOS and iOS, and `zlib1.dll` (or `libz.dll`, `zlib.dll`, `libz-1.dll`) on Windows.
 
-Run `./tests/bench.sh` on Linux x86-64 to download and build zlib 1.3.1 and miniz 3.0.2, then print an encode and decode comparison table.
+Run `./tests/bench.sh` on Linux x86-64, Linux i686, Linux ARM64, macOS ARM64, or Android ARM64 to download and build zlib 1.3.1 and miniz 3.0.2, then print an encode and decode comparison table and a CRC-32 table. On Windows, run `tests\bench.bat` from an MSVC developer prompt. It accepts `--target=win64`, `--target=win32`, or `--target=winarm64` and defaults to the host target.
 
 ## Speed notes
 
-Run `./tests/bench.sh` to download zlib 1.3.1 and miniz 3.0.2 into a temporary build directory, compile both, and print an encode/decode table for `asmgz`, zlib, and miniz, plus a CRC-32 table for 64 B, 256 B, and 4 KB buffers. The script needs `cc`, `make`, `as`, `tar`, `unzip`, and `curl` or `wget`. The script supports Linux x86-64 (`linux-x86_64`) only; it does not benchmark the ARM64, i686, or Windows targets.
+Run `./tests/bench.sh` on Linux x86-64, Linux i686, Linux ARM64, macOS ARM64, or Android ARM64, or run `tests\bench.bat` on Windows, to download zlib 1.3.1 and miniz 3.0.2 into a temporary build directory, compile both, and print an encode/decode table for `asmgz`, zlib, and miniz, plus a CRC-32 table for 64 B, 256 B, and 4 KB buffers. `bench.sh` needs `cc`, `make`, `ar`, `tar`, `unzip`, and `curl` or `wget`. `bench.bat` needs an MSVC developer prompt for the selected target plus `cmake`, `curl`, and `tar`.
 
-The results below were measured on macOS ARM64 (Apple Silicon, native build) for `macos-arm64` by compiling `tests/bench.c` with zlib 1.3.1 and miniz 3.0.2 (1 MB buffers except the 64 KB text row, gzip framing included; `asmgz_deflate_init` / `asmgz_inflate_init` included). These numbers are from one machine. Treat them as a rough comparison, not a guarantee.
+The results below were measured on macOS ARM64 (Apple Silicon, native build) for `macos-arm64` with `./tests/bench.sh` and zlib 1.3.1 / miniz 3.0.2 (1 MB buffers except the 64 KB text row, gzip framing included; `asmgz_deflate_init` / `asmgz_inflate_init` included). These numbers are from one machine. Treat them as a rough comparison, not a guarantee.
 
 ### Encoding and decoding speed 
 Sizes are bytes; times are encode/decode in ms.
 
 | Workload | asmgz | zlib 1.3.1 | miniz 3.0.2 |
 |---|---:|---:|---:|
-| readme64k | 4,164 / 0.11 / 0.06 | 4,145 / 0.16 / 0.03 | 4,155 / 0.17 / 0.04 |
-| repeat1M | 3,149 / 0.75 / 0.14 | 3,130 / 1.54 / 0.24 | 3,129 / 1.52 / 0.56 |
-| mixed1M | 529,698 / 7.36 / 1.83 | 529,619 / 8.83 / 1.58 | 528,782 / 10.79 / 1.77 |
-| random1M | 1,048,759 / 11.67 / 0.13 | 1,048,914 / 17.08 / 0.06 | 1,048,764 / 24.30 / 0.37 |
+| readme64k | 4,164 / 0.10 / 0.06 | 4,145 / 0.15 / 0.03 | 4,155 / 0.16 / 0.04 |
+| repeat1M | 3,149 / 0.75 / 0.15 | 3,130 / 1.54 / 0.24 | 3,129 / 1.52 / 0.55 |
+| mixed1M | 529,698 / 7.52 / 1.83 | 529,619 / 8.74 / 1.59 | 528,782 / 10.85 / 1.76 |
+| random1M | 1,048,759 / 12.14 / 0.13 | 1,048,914 / 16.97 / 0.06 | 1,048,764 / 24.00 / 0.37 |
 
 The comparison uses zlib 1.3.1 level 6 and miniz 3.0.2 raw DEFLATE. The encoder is faster than both on all four workloads. Compressed sizes are slightly larger on repetitive text (3,149 vs 3,129-3,130 bytes), small text (4,164 vs 4,145-4,155 bytes, about 0.5% larger), and mixed data (529,698 vs 528,782-529,619 bytes, under 0.2% larger), and slightly smaller on random data (1,048,759 vs 1,048,764-1,048,914 bytes). Decoder speed is close to zlib and miniz on mixed data and faster than both on repetitive text. zlib decodes random data and small text faster. The `readme64k` row uses `README.md` as its input, so its size depends on the README file.
 
@@ -236,9 +236,9 @@ The comparison uses zlib 1.3.1 level 6 and miniz 3.0.2 raw DEFLATE. The encoder 
 
 | Size (bytes) | asmgz ns/call | asmgz MB/s | zlib MB/s |
 |---:|---:|---:|---:|
-| 64 | 17.96 | 3,398.4 | 7,270.4 |
-| 256 | 24.88 | 9,812.7 | 7,787.6 |
-| 4,096 | 164.25 | 23,782.3 | 7,978.5 |
+| 64 | 17.95 | 3,399.3 | 7,270.4 |
+| 256 | 24.96 | 9,781.3 | 7,792.6 |
+| 4,096 | 164.10 | 23,804.1 | 7,980.9 |
 
 `asmgz` CRC-32 is faster than zlib at 256 bytes and 4 KB and slower at 64 bytes.
 
