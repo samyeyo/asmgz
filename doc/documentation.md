@@ -1,6 +1,6 @@
 # asmgz documentation
 
-`asmgz` is a size-first, pure-assembly compression library. It implements RFC 1951 DEFLATE with RFC 1952 gzip, RFC 1950 zlib, and raw DEFLATE framing. It has no C wrapper, no libc calls, no heap allocation, and no mutable global state. Targets that detect CRC support at run time keep one 4-byte cached CRC feature flag in `.bss`.
+`asmgz` is a size-first, pure-assembly compression library. It implements RFC 1951 DEFLATE with RFC 1952 gzip, RFC 1950 zlib, and raw DEFLATE framing. It has no C wrapper, no libc calls, no heap allocation, and no mutable global state. Targets with CPU CRC instructions use a fast path and fall back to a byte table.
 
 For a first example, see [tutorial.md](tutorial.md).
 
@@ -22,17 +22,17 @@ For a first example, see [tutorial.md](tutorial.md).
 
 ## Targets
 
-| Target | Toolchain | Notes |
-|---|---|---|
-| `linux-x86_64` | GNU `as`, `ar`, `ld` | PCLMULQDQ CRC path with byte-table fallback |
-| `linux-i686` | GNU `as --32` | PCLMULQDQ and SSE2 CRC path with byte-table fallback |
-| `linux-arm64` | `cc -x assembler-with-cpp` | PMULL CRC path with byte-table fallback |
-| `macos-arm64` | `clang -x assembler-with-cpp` | PMULL CRC path |
-| `ios-arm64` | Xcode `clang -x assembler-with-cpp` with the iPhoneOS SDK | PMULL CRC path |
-| `android-arm64` | `cc -x assembler-with-cpp` (Termux or NDK) | PMULL CRC path with byte-table fallback |
-| `win64` | LLVM, MinGW-w64 GCC, or MSVC (`ml64.exe`, `lib.exe`, `link.exe`) | PCLMULQDQ CRC path with byte-table fallback |
-| `win32` | LLVM, MinGW-w64 GCC, or MSVC (`ml.exe`, `lib.exe`, `link.exe`) | PCLMULQDQ and SSE2 CRC path with byte-table fallback |
-| `winarm64` | MSVC only: `armasm64.exe`, `lib.exe`, `link.exe` | PMULL CRC path with byte-table fallback, unwind data, stack probe |
+| Target | Toolchain |
+|---|---|
+| `linux-x86_64` | GNU `as`, `ar`, `ld` |
+| `linux-i686` | GNU `as --32` |
+| `linux-arm64` | `cc -x assembler-with-cpp` |
+| `macos-arm64` | `clang -x assembler-with-cpp` |
+| `ios-arm64` | Xcode `clang -x assembler-with-cpp` with the iPhoneOS SDK |
+| `android-arm64` | `cc -x assembler-with-cpp` (Termux or NDK) |
+| `win64` | LLVM, MinGW-w64 GCC, or MSVC (`ml64.exe`, `lib.exe`, `link.exe`) |
+| `win32` | LLVM, MinGW-w64 GCC, or MSVC (`ml.exe`, `lib.exe`, `link.exe`) |
+| `winarm64` | MSVC only: `armasm64.exe`, `lib.exe`, `link.exe` |
 
 All targets expose the same ten public functions and the same struct layout per data model.
 
@@ -84,7 +84,7 @@ Outputs:
 
 The byte-table-only CRC build:
 
-- Use `--fallback` with either script: `./build.sh --fallback` or `build.bat --fallback`. This works for every tool set. The MSVC path passes `/DASMGZ_FORCE_CRC_TABLE`, and the Windows ARM64 path passes `-PreDefine "ASMGZ_FORCE_CRC_TABLE SETL {TRUE}"` to `armasm64.exe`.
+- Use `--fallback` with either script: `./build.sh --fallback` or `build.bat --fallback`. This works for every tool set.
 
 ## Link
 
@@ -110,7 +110,7 @@ cl /nologo /O2 /Isrc app.c build\winarm64\libasmgz.a /Fe:app.exe
 
 When you use an import library, put `libasmgz.dll` next to the program.
 
-The shared libraries export only the ten public API functions. Internal symbols are hidden on ELF, use `.private_extern` on Mach-O, and are limited by `src/asmgz.def` on Windows.
+The shared libraries export only the ten public API functions.
 
 ## API reference
 
@@ -150,7 +150,7 @@ The existing init and reset functions select gzip. Use `asmgz_deflate_init_forma
 ### Limits
 
 - `ASMGZ_WINDOW_SIZE`: 32768 bytes (inflate history window).
-- `ASMGZ_DEFLATE_WINDOW_SIZE`: 65536 bytes (deflate block buffer).
+- `ASMGZ_DEFLATE_WINDOW_SIZE`: 65536 bytes (deflate window buffer: 32 KiB history plus a 32,767-byte  segment).
 - `ASMGZ_LEVEL_MIN`: 1, `ASMGZ_LEVEL_MAX`: 9, `ASMGZ_LEVEL_DEFAULT`: 9.
 - DEFLATE match distance is capped at 32768 bytes.
 - Maximum stored block length is 65535 bytes.
@@ -176,7 +176,7 @@ uint32_t asmgz_crc32_update(uint32_t crc, const uint8_t *data, size_t len);
 ```
 
 - `asmgz_deflate_init`, `asmgz_deflate_reset`, `asmgz_inflate_init`, and `asmgz_inflate_reset` clear the control fields of the state, select level 9, and select gzip format. They return `ASMGZ_ERR_ARG` for a null state.
-- `asmgz_deflate_init_level` accepts levels 1 to 9. Lower levels cap the match length and produce larger output. Level 9 matches the default encoder.
+- `asmgz_deflate_init_level` accepts levels 1 to 9. Levels 1 to 5 cap the match length at 16, 24, 32, 48 and 64 bytes and produce larger output. Levels 6 to 9 use the full 258-byte match limit and give the same output. Level 9 matches the default encoder.
 - `asmgz_deflate_init_format(s, level, format)` accepts levels 1 to 9 and formats 0 to 2. `asmgz_inflate_init_format(s, format)` accepts formats 0 to 2. Both return `ASMGZ_ERR_ARG` for a null state or an invalid argument.
 - In zlib format, deflate writes the two-byte header `0x78 0x01` and a four-byte big-endian Adler-32 trailer. Inflate validates `CM=8`, `CINFO<=7`, and `FCHECK`, rejects `FDICT` with `ASMGZ_ERR_UNSUPPORTED`, and reports an Adler-32 mismatch with `ASMGZ_ERR_CRC`.
 - In raw format, deflate writes only DEFLATE blocks, including the zero-bit padding to a byte boundary after the final block. Inflate reads only the DEFLATE blocks and does not check a checksum.
@@ -194,7 +194,7 @@ Stream state is caller-owned. There is no heap allocation. Targets that detect C
 - `asmgz_deflate_state`: 207,240 bytes on 64-bit targets, 207,224 bytes on `linux-i686` and `win32`.
 - `asmgz_inflate_state`: 35,448 bytes on 64-bit targets, 35,428 bytes on `linux-i686` and `win32`.
 
-Use `sizeof` in your program and recompile after an update. The compressor has a 64 KiB block buffer, a 4096-entry hash head table, dynamic-Huffman workspace, and a 131,072-byte token cache. The decompressor has a 32 KiB window and three 256-entry decode tables.
+Use `sizeof` in your program and recompile after an update.
 
 ### Format support
 
@@ -208,88 +208,39 @@ Use `sizeof` in your program and recompile after an update. The compressor has a
 - Incomplete canonical trees allowed by RFC 1951 and zlib are accepted for literal/length and distance trees: a single length-1 code, or an all-zero distance tree. Other incomplete trees are rejected.
 - Distance codes 30 and 31 are rejected if used. Reserved `HLIT=30/31` is rejected.
 
-### Compressor output
-
-One LZ77 pass counts token frequencies and caches packed tokens. The encoder builds length-limited canonical Huffman trees and picks a dynamic or stored block by estimated bit cost. Input is CRC-checked for gzip and Adler-checked for zlib while it is buffered; raw format skips the checksum. After the final block, gzip writes its 8-byte CRC-32/ISIZE trailer and zlib writes its 4-byte big-endian Adler-32 trailer. Raw format writes only the padded DEFLATE data. Incompressible data uses stored blocks.
-
-### CRC-32 paths
-
-CRC-32 uses polynomial `0xEDB88320`. The `CRC32` instruction computes CRC-32C, so it is not used.
-
-| Target | Fast path | Detection |
-|---|---|---|
-| `linux-x86_64` | PCLMULQDQ | CPUID leaf 1, ECX bit 1 |
-| `linux-i686` | PCLMULQDQ + SSE2 | CPUID leaf 1, ECX bit 1 and EDX bit 26 |
-| `win64` | PCLMULQDQ | CPUID leaf 1, ECX bit 1 |
-| `win32` | PCLMULQDQ + SSE2 | CPUID leaf 1, ECX bit 1 and EDX bit 26 |
-| `linux-arm64` | ARMv8 PMULL | PMULL bit in `AT_HWCAP` |
-| `macos-arm64` | ARMv8 PMULL | Always enabled |
-| `ios-arm64` | ARMv8 PMULL | Always enabled |
-| `android-arm64` | ARMv8 PMULL | PMULL bit in `AT_HWCAP` |
-| `winarm64` | ARMv8 PMULL | Crypto byte in `KUSER_SHARED_DATA` at `0x7FFE0292` |
-
-Each fast path has a byte-table fallback from a 1 KiB table. The fallback build omits the fast path and the detection code. Every detection path except macOS and iOS ARM64 (which always return 1) caches its result in a 4-byte `.bss` variable, so later calls skip CPUID, `/proc/self/auxv`, or `KUSER_SHARED_DATA` reads. The first caller claims initialization with an atomic compare-and-swap on x86 or a load-exclusive/store-exclusive pair on ARM64; concurrent callers wait for the published result, so detection runs once.
-
-### Shared Adler-32 helper
-
-Each target has one internal `asmgz_adler32_update` helper in its `crc` module. Both zlib deflate and zlib inflate call it. The helper keeps the two 16-bit sums packed as `(s2 << 16) | s1`, accumulates in blocks of 5,552 bytes so the sums stay within 32 bits, and preserves the state input across calls. The helper is not a public export. Inflate updates the checksum over the bytes produced by each call before the trailer check and before every return.
-
-## Platform notes
-
-### Windows ARM64
-
-- MSVC only: `armasm64.exe` assembles ARMASM syntax; `lib.exe` builds the archive; `link.exe` builds the DLL.
-- Arguments use the Windows ARM64 ABI (`x0`-`x7`); `x19`-`x29` are preserved.
-- Every stack function has `.pdata` and `.xdata` unwind data. All 14 stack functions are covered.
-- `asmgz_dyn_make_lens` probes each 4 KiB page below its 4,144-byte frame before it changes `sp`.
-- The DLL has no imports and has only `.text`, `.rdata` (with `.xdata`), and `.pdata` sections.
-
-### Windows x64 and x86
-
-- `win64/` uses the Microsoft x64 ABI with 32-byte shadow space.
-- `win32/` uses x86 cdecl with leading-underscore symbols and `asmgz.def` for clean export names.
-- LLVM and MinGW build the GNU-syntax `.s` sources. MSVC builds the matching MASM `.asm` sources: `ml64.exe` for `win64` and `ml.exe /coff` for `win32`, plus `lib.exe` and `link.exe`.
-- The deflate helper frame is below the 4 KiB stack-probe threshold on both targets.
-
 ## Tests and benchmark
 
 `tests/test_asmgz.c` compares every stream path against zlib at run time. It loads `libz.so.1` on Linux, `libz.1.dylib` on macOS and iOS, and `zlib1.dll` (or `libz.dll`, `zlib.dll`, `libz-1.dll`) on Windows.
 
 Run `./tests/bench.sh` on Linux x86-64 to download and build zlib 1.3.1 and miniz 3.0.2, then print an encode and decode comparison table.
 
-## Technical notes
-
-### ARM64 implementation notes
-
-The `src/arm64/` sources keep the same public ABI, state sizes, struct offsets, status codes, and streaming behavior as `linux-x86_64`. `src/arm64/macros.inc` selects Mach-O or ELF syntax at preprocessing time: `_` symbol prefix, `__TEXT,__const`, `sym@PAGE`/`@PAGEOFF`, and `.private_extern` on Apple; ELF `.rodata`, `:lo12:`, and `.hidden` otherwise. Internal calls remain hidden so the Mach-O dylib exports only the ten public API functions. Jump tables use 32-bit section-relative entries in `.text` on both targets. `macos-arm64` uses the ARMv8 PMULL CRC-32 path because Apple Silicon always has PMULL. `linux-arm64` and `android-arm64` check the PMULL bit in `AT_HWCAP` and use the byte-table path when the bit is clear or the check fails. `macos-arm64` and `ios-arm64` use the Apple Mach-O syntax in `macros.inc` and the same sources. The `linux-arm64`, `android-arm64`, `macos-arm64`, and `ios-arm64` sources can also be assembled with `-DASMGZ_FORCE_CRC_TABLE=1`, which selects the byte-table path and omits the PMULL code and the `.arch armv8-a+crypto` directive used in `src/arm64/crc.s`.
-
-The `src/winarm64/` sources are a separate ARMASM source set with the same ABI and algorithms for Windows ARM64. They contain no C code and make no libc calls. `src/winarm64/crc.asm` checks the ARMv8 crypto feature byte in user-mode `KUSER_SHARED_DATA` at `0x7FFE0292` instead of reading `/proc/self/auxv`; `asmgz_crc_pclmul` and `asmgz_crc_raw` keep the PMULL and byte-table paths. The reduction steps use lane moves and shifts in place of the `EXT` instruction forms used in `src/arm64/crc.s`. Every stack function sets up an `x29` frame-pointer chain. `asmgz_dyn_make_lens` probes each 4 KiB page below its 4,144-byte frame before it changes `sp`. The `crc.obj`, `deflate.obj`, and `inflate.obj` objects contain `.pdata` and `.xdata` unwind data for all 14 stack functions, and `asmgz_huff_lookup` has two unwind scopes for its normal and tail-call epilogues. `build.bat --target=winarm64 --fallback` assembles with `-PreDefine "ASMGZ_FORCE_CRC_TABLE SETL {TRUE}"` to select the byte-table path.
-
-### Windows implementation notes
-
-The `src/win64/` GNU-syntax `.s` sources (LLVM and MinGW) and MASM `.asm` sources (MSVC `ml64.exe`) use the Microsoft x64 ABI: arguments in `RCX`, `RDX`, `R8`, `R9`, then the stack at `[rsp+40]` and `[rsp+48]`; 32-byte shadow space before calls; and preserved `RBX`, `RBP`, `RDI`, `RSI`, `R12`-`R15`, and `XMM6`-`XMM15`. Public entries save `RDI` and `RSI`; `asmgz_crc_pclmul` saves `XMM6` and `XMM7`, the only XMM registers used outside the volatile set. The deflate helper frame is 4088 bytes, below the 4096-byte Windows stack-probe threshold. The x64 DLL has only `.text` and `.rdata` sections and no base relocations.
-
-The `src/win32/` GNU-syntax `.s` sources (LLVM and MinGW) and MASM `.asm` sources (MSVC `ml.exe /coff`) use x86 cdecl with leading-underscore global symbols (`_asmgz_deflate`, and so on). The public exports use undecorated names from `src/asmgz.def`. `src/win32/macros.inc` loads table addresses with `mov reg, offset symbol`; the x86 DLL therefore has a `.reloc` section and PE base relocations for those addresses. `asmgz_crc_pclmul` saves and restores `XMM6` and `XMM7`, which are nonvolatile in the Windows x86 ABI. The deflate helper frame is 4080 bytes, below the 4096-byte stack-probe threshold.
-
-The `src/winarm64/` sources use MSVC ARMASM syntax with the Windows ARM64 ABI: arguments in `x0`-`x7`, preserved `x19`-`x29`, a 16-byte-aligned stack, and the frame pointer in `x29`. They are assembled only with `armasm64.exe` and linked with `lib.exe` and `link.exe /machine:arm64`. The DLL imports nothing, has `.text`, `.rdata` (which contains the `.xdata` unwind records), and `.pdata` sections, and exports only the ten names from `src/asmgz.def`. Unwind data covers all 14 stack functions, and `asmgz_dyn_make_lens` probes its 4,144-byte frame in 4 KiB steps.
-
 ## Speed notes
 
 Run `./tests/bench.sh` to download zlib 1.3.1 and miniz 3.0.2 into a temporary build directory, compile both, and print an encode/decode table for `asmgz`, zlib, and miniz, plus a CRC-32 table for 64 B, 256 B, and 4 KB buffers. The script needs `cc`, `make`, `as`, `tar`, `unzip`, and `curl` or `wget`. The script supports Linux x86-64 (`linux-x86_64`) only; it does not benchmark the ARM64, i686, or Windows targets.
 
-Measured on my development VM (on Windows, using WSL) for `linux-x86_64` (1 MB buffers except the 64 KB text row, gzip framing included; `asmgz_deflate_init` / `asmgz_inflate_init` included). These numbers are from one machine. Treat them as a rough comparison, not a guarantee.
+The results below were measured on macOS ARM64 (Apple Silicon, native build) for `macos-arm64` by compiling `tests/bench.c` with zlib 1.3.1 and miniz 3.0.2 (1 MB buffers except the 64 KB text row, gzip framing included; `asmgz_deflate_init` / `asmgz_inflate_init` included). These numbers are from one machine. Treat them as a rough comparison, not a guarantee.
 
 ### Encoding and decoding speed 
 Sizes are bytes; times are encode/decode in ms.
 
 | Workload | asmgz | zlib 1.3.1 | miniz 3.0.2 |
 |---|---:|---:|---:|
-| readme64k | 2,887 / 0.05 / 0.03 | 2,826 / 0.22 / 0.03 | 2,826 / 0.18 / 0.04 |
-| repeat1M | 4,029 / 0.18 / 0.25 | 3,130 / 3.38 / 0.45 | 3,129 / 1.60 / 0.45 |
-| mixed1M | 530,586 / 2.02 / 1.39 | 529,619 / 10.32 / 1.59 | 528,782 / 11.93 / 1.37 |
-| random1M | 1,048,679 / 1.90 / 0.11 | 1,048,914 / 17.25 / 0.25 | 1,048,764 / 25.02 / 0.31 |
+| readme64k | 4,164 / 0.11 / 0.06 | 4,145 / 0.16 / 0.03 | 4,155 / 0.17 / 0.04 |
+| repeat1M | 3,149 / 0.75 / 0.14 | 3,130 / 1.54 / 0.24 | 3,129 / 1.52 / 0.56 |
+| mixed1M | 529,698 / 7.36 / 1.83 | 529,619 / 8.83 / 1.58 | 528,782 / 10.79 / 1.77 |
+| random1M | 1,048,759 / 11.67 / 0.13 | 1,048,914 / 17.08 / 0.06 | 1,048,764 / 24.30 / 0.37 |
 
-The comparison uses zlib 1.3.1 level 6 and miniz 3.0.2 raw DEFLATE. The encoder is faster than both on all four workloads. Compressed sizes are larger on repetitive text (4,029 vs 3,129-3,130 bytes) and small text (2,887 vs 2,826 bytes, about 2.2% larger), under 0.4% on mixed data (530,586 vs 528,782-529,619 bytes), and slightly smaller on random data (1,048,679 vs 1,048,764-1,048,914 bytes). Decoder speed is close to zlib and miniz on mixed and stored data; on the 64 KB text, `asmgz` decode time is close to both. The `readme64k` row uses `README.md` as its input, so its size depends on the README file.
+The comparison uses zlib 1.3.1 level 6 and miniz 3.0.2 raw DEFLATE. The encoder is faster than both on all four workloads. Compressed sizes are slightly larger on repetitive text (3,149 vs 3,129-3,130 bytes), small text (4,164 vs 4,145-4,155 bytes, about 0.5% larger), and mixed data (529,698 vs 528,782-529,619 bytes, under 0.2% larger), and slightly smaller on random data (1,048,759 vs 1,048,764-1,048,914 bytes). Decoder speed is close to zlib and miniz on mixed data and faster than both on repetitive text. zlib decodes random data and small text faster. The `readme64k` row uses `README.md` as its input, so its size depends on the README file.
+
+### CRC-32 speed
+
+| Size (bytes) | asmgz ns/call | asmgz MB/s | zlib MB/s |
+|---:|---:|---:|---:|
+| 64 | 17.96 | 3,398.4 | 7,270.4 |
+| 256 | 24.88 | 9,812.7 | 7,787.6 |
+| 4,096 | 164.25 | 23,782.3 | 7,978.5 |
+
+`asmgz` CRC-32 is faster than zlib at 256 bytes and 4 KB and slower at 64 bytes.
 
 ## License
 
