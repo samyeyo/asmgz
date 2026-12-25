@@ -5,8 +5,10 @@
   <source media="(prefers-color-scheme: light)" srcset="doc/asmgz-light.jpeg">
   <img alt="asmgz logo" src="doc/asmgz-light.jpeg" width="300">
 </picture>
+<br/>
 
 Tiny pure-assembly compression library
+
 <p align="center">
 <img src="https://img.shields.io/badge/Linux-FCC624?style=flat&logo=linux&logoColor=black" alt="Linux">
 <img src="https://img.shields.io/badge/macOS-3A3A3C?style=flat&logo=apple&logoColor=white" alt="macOS">
@@ -86,16 +88,14 @@ All targets write objects and libraries to `build/<target>/`, including the stat
 
 ## Quick start
 
-Include `src/asmgz.h` and pass `-Isrc` to your compiler. The state structures
-are large; make them `static` or allocate them on the heap.
+Include `src/asmgz.h` and pass `-Isrc` to your compiler. The state structures are large; make them `static` or allocate them on the heap.
 
 ```c
 #include "asmgz.h"
 
 static asmgz_deflate_state ds;
 
-int compress(const uint8_t *in, size_t in_len,
-             uint8_t *out, size_t *out_len)
+int compress(const uint8_t *in, size_t in_len, uint8_t *out, size_t *out_len)
 {
     const uint8_t *next_in = in;
     uint8_t *next_out = out;
@@ -105,8 +105,7 @@ int compress(const uint8_t *in, size_t in_len,
     if (r != ASMGZ_OK)
         return r;
     do {
-        r = asmgz_deflate(&ds, &next_in, &avail_in,
-                          &next_out, &avail_out, ASMGZ_FINISH);
+        r = asmgz_deflate(&ds, &next_in, &avail_in, &next_out, &avail_out, ASMGZ_FINISH);
     } while (r == ASMGZ_NEED_OUTPUT);
     if (r == ASMGZ_DONE)
         *out_len = (size_t)(next_out - out);
@@ -114,9 +113,7 @@ int compress(const uint8_t *in, size_t in_len,
 }
 ```
 
-Decompression uses `asmgz_inflate_init`, `asmgz_inflate`, and
-`asmgz_inflate_state` in the same way. Pass `ASMGZ_FINISH` to the compressor
-on the last input and call again until it returns `ASMGZ_DONE`.
+Decompression uses `asmgz_inflate_init`, `asmgz_inflate`, and `asmgz_inflate_state` in the same way. Pass `ASMGZ_FINISH` to the compressor on the last input and call again until it returns `ASMGZ_DONE`.
 
 The API has ten functions:
 
@@ -141,9 +138,7 @@ int asmgz_inflate(asmgz_inflate_state *s,
 uint32_t asmgz_crc32_update(uint32_t crc, const uint8_t *data, size_t len);
 ```
 
-Existing init and reset functions keep gzip as the default format. A reset
-returns the state to gzip format and level 9. The format must match at inflate
-time; there is no format auto-detection.
+Existing init and reset functions keep gzip as the default format. A reset returns the state to gzip format and level 9. The format must match at inflate time; there is no format auto-detection.
 
 To use zlib or raw DEFLATE framing, select the format at init time:
 
@@ -157,10 +152,7 @@ asmgz_deflate_init_format(&ds, 9, ASMGZ_FORMAT_RAW);
 asmgz_inflate_init_format(&is, ASMGZ_FORMAT_RAW);
 ```
 
-In zlib format, a bad header returns `ASMGZ_ERR_HEADER`, `FDICT` returns
-`ASMGZ_ERR_UNSUPPORTED`, and an Adler-32 mismatch returns `ASMGZ_ERR_CRC`.
-Raw DEFLATE writes and reads only the DEFLATE blocks, including the zero-bit
-padding after the final block.
+In zlib format, a bad header returns `ASMGZ_ERR_HEADER`, `FDICT` returns `ASMGZ_ERR_UNSUPPORTED`, and an Adler-32 mismatch returns `ASMGZ_ERR_CRC`. Raw DEFLATE writes and reads only the DEFLATE blocks, including the zero-bit padding after the final block.
 
 ## Examples
 
