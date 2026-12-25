@@ -1,6 +1,6 @@
 # asmgz documentation
 
-`asmgz` is a size-first, pure-assembly compression library. It implements RFC 1951 DEFLATE with RFC 1952 gzip, RFC 1950 zlib, and raw DEFLATE framing. It has no C wrapper, no libc calls, no heap allocation, and no mutable global state. Targets with CPU CRC instructions use a fast path and fall back to a byte table.
+`asmgz` is a small compression library written in assembly. It implements RFC 1951 DEFLATE with RFC 1952 gzip, RFC 1950 zlib, and raw DEFLATE framing. It has no C wrapper, no libc calls, no heap allocation, and no mutable global state. Targets with CPU CRC instructions use a fast path and fall back to a byte table.
 
 For a first example, see [tutorial.md](tutorial.md).
 
@@ -222,7 +222,7 @@ Run `./tests/bench.sh` on Linux x86-64, Linux i686, Linux ARM64, macOS ARM64, or
 
 Run `./tests/bench.sh` on Linux x86-64, Linux i686, Linux ARM64, macOS ARM64, or Android ARM64, or run `tests\bench.bat` on Windows, to download zlib 1.3.1, zlib-ng 2.3.3, and miniz 3.0.2 into a temporary build directory, compile all three, and print an encode/decode table for `asmgz`, zlib, zlib-ng, and miniz, plus a CRC-32 table for 64 B, 256 B, and 4 KB buffers. `bench.sh` needs `cc`, `make`, `ar`, `tar`, `unzip`, and `curl` or `wget`. `bench.bat` needs an MSVC developer prompt for the selected target plus `cmake`, `curl`, and `tar`.
 
-The results below were measured on macOS ARM64 (Apple Silicon, native build) for `macos-arm64` with `./tests/bench.sh` and zlib 1.3.1 / zlib-ng 2.3.3 / miniz 3.0.2 (1 MB buffers except the 64 KB text row, gzip framing included; `asmgz_deflate_init` / `asmgz_inflate_init` included). These numbers are from one machine. Treat them as a rough comparison, not a guarantee.
+The results below were measured on macOS ARM64 (Apple Silicon, native build) for `macos-arm64` with `./tests/bench.sh` and zlib 1.3.1 / zlib-ng 2.3.3 / miniz 3.0.2 (1 MB buffers except the 64 KB text row, gzip framing included; `asmgz_deflate_init` / `asmgz_inflate_init` included). These numbers are from one machine. Results can differ on other systems.
 
 ### Encoding and decoding speed 
 Sizes are bytes; times are encode/decode in ms.

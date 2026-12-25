@@ -201,7 +201,7 @@ Use `--target=win32` or `--target=winarm64`, and the matching `build\` folder, f
 
 ## Benchmarks
 
-Synthetic results measured on macOS ARM64 (Apple Silicon, native `macos-arm64` build) with gzip framing included. Values are compressed size / encode time / decode time; lower times are better.
+Benchmark results measured on macOS ARM64 (Apple Silicon, native `macos-arm64` build) with gzip framing included. Values are compressed size / encode time / decode time; lower times are better.
 
 | Library | Compress + decompress binary size | readme64k | repeat1M | mixed1M | random1M |
 |:---:|:---:|:---:|:---:|:---:|:---:|
