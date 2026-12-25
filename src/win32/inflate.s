@@ -1770,16 +1770,16 @@ _asmgz_inflate:
     jmp .Ldecode_nonlit
 .Lfast_sync:
     mov dword ptr [ebx + I_BITBUF], eax
-    mov eax, dword ptr [esp + 52]
+    mov eax, dword ptr [esp + 48]
     mov dword ptr [ebx + I_BITCNT], eax
     mov dword ptr [ebx + I_INPTR], esi
-    mov eax, dword ptr [esp + 56]
+    mov eax, dword ptr [esp + 52]
     mov dword ptr [ebx + I_INLEFT], eax
     mov dword ptr [ebx + I_OUTPTR], edi
-    mov eax, dword ptr [esp + 60]
+    mov eax, dword ptr [esp + 56]
     mov dword ptr [ebx + I_OUTLEFT], eax
     mov eax, edi
-    sub eax, dword ptr [esp + 64]
+    sub eax, dword ptr [esp + 60]
     mov dword ptr [esp + 28], eax
     mov ecx, dword ptr [ebx + I_TOTAL_OUT]
     add ecx, eax
@@ -1793,12 +1793,12 @@ _asmgz_inflate:
     lea edi, [ebx + I_WINDOW]
     mov ecx, 32768
     rep movsb
-    mov dword ptr [esp + 68], 0
-    mov dword ptr [esp + 72], 32768
+    mov dword ptr [esp + 64], 0
+    mov dword ptr [esp + 68], 32768
     jmp .Lfs_win_done
 .Lfs_win_partial:
-    mov esi, dword ptr [esp + 64]
-    mov ebp, dword ptr [esp + 68]
+    mov esi, dword ptr [esp + 60]
+    mov ebp, dword ptr [esp + 64]
     mov edx, eax
 .Lfs_win_loop:
     test edx, edx
@@ -1815,21 +1815,21 @@ _asmgz_inflate:
     and ebp, 32767
     jmp .Lfs_win_loop
 .Lfs_win_partial_done:
-    mov dword ptr [esp + 68], ebp
-    mov eax, dword ptr [esp + 72]
+    mov dword ptr [esp + 64], ebp
+    mov eax, dword ptr [esp + 68]
     add eax, dword ptr [esp + 28]
     cmp eax, 32768
     jbe .Lfs_fill_ok
     mov eax, 32768
 .Lfs_fill_ok:
-    mov dword ptr [esp + 72], eax
+    mov dword ptr [esp + 68], eax
 .Lfs_win_done:
     cmp dword ptr [ebx + I_FORMAT], FMT_GZIP
     jne .Lfs_crc_done
     mov edx, dword ptr [esp + 28]
     test edx, edx
     jz .Lfs_crc_done
-    mov esi, dword ptr [esp + 64]
+    mov esi, dword ptr [esp + 60]
     push edx
     push esi
     push dword ptr [ebx + I_CRC]
@@ -1843,9 +1843,9 @@ _asmgz_inflate:
     add esp, 12
     mov dword ptr [ebx + I_CRC], eax
 .Lfs_crc_done:
-    mov eax, dword ptr [esp + 68]
+    mov eax, dword ptr [esp + 64]
     mov dword ptr [ebx + I_WPOS], eax
-    mov eax, dword ptr [esp + 72]
+    mov eax, dword ptr [esp + 68]
     mov dword ptr [ebx + I_WINDOW_FILLED], eax
     ret
 .Lfast_need_in:
