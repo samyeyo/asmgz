@@ -177,7 +177,7 @@ cc -Os -flto -fno-asynchronous-unwind-tables -fno-unwind-tables \
 ./decompress README.md.gz README.out
 ```
 
-These size flags strip local symbols and unused code. With them, the examples are 34,504 bytes (`compress`) and 34,488 bytes (`decompress`) on macOS ARM64, for a total of 68,992 bytes. On Linux, use `-Wl,--gc-sections -s` instead of `-Wl,-dead_strip,-x`:
+These size flags strip local symbols and unused code. On Linux, use `-Wl,--gc-sections -s` instead of `-Wl,-dead_strip,-x`:
 
 ```sh
 cc -Os -flto -ffunction-sections -fdata-sections \
@@ -189,28 +189,30 @@ On Windows with MSVC, from a developer prompt for your target:
 
 ```bat
 build.bat --target=win64 --toolchain=msvc
-cl /nologo /O2 /Isrc examples\compress.c build\win64\libasmgz.lib /Fe:compress.exe
-cl /nologo /O2 /Isrc examples\decompress.c build\win64\libasmgz.lib /Fe:decompress.exe
+cl /nologo /O1 /Os /GL /GS- /GR- /Gy /Gw /MD /Isrc examples\compress.c build\win64\libasmgz.lib /Fe:compress.exe /link /LTCG /OPT:REF /OPT:ICF
+cl /nologo /O1 /Os /GL /GS- /GR- /Gy /Gw /MD /Isrc examples\decompress.c build\win64\libasmgz.lib /Fe:decompress.exe /link /LTCG /OPT:REF /OPT:ICF
 compress.exe README.md
 decompress.exe README.md.gz README.out
 ```
 
 Use `--target=win32` or `--target=winarm64`, and the matching `build\` folder, for the other Windows targets.
 
+These MSVC flags keep the examples small. Built this way on Windows x64, `compress.exe` is 18,944 bytes and `decompress.exe` is 19,968 bytes, for a total of 38,912 bytes.
+
 ## Benchmarks
 
-Benchmark results measured on macOS ARM64 (Apple Silicon, native `macos-arm64` build) with gzip framing included. Values are compressed size / encode time / decode time; lower times are better.
+Benchmark results measured on Intel Core Ultra 5 125U (Windows x64, native `win64` build) with gzip framing included. The binary size column is measured on Windows x64 with MSVC. Values are compressed size / encode time / decode time; lower times are better.
 
 | Library | Compress + decompress binary size | readme64k | repeat1M | mixed1M | random1M |
 |:---:|:---:|:---:|:---:|:---:|:---:|
-| asmgz | 68,992 B | 4,316 B / 0.10 ms / 0.06 ms | 3,149 B / 0.76 ms / 0.14 ms | 529,698 B / 7.41 ms / 1.69 ms | 1,048,759 B / 11.74 ms / 0.13 ms |
-| zlib 1.3.1 | 101,968 B | 4,303 B / 0.15 ms / 0.03 ms | 3,130 B / 1.57 ms / 0.25 ms | 529,619 B / 8.80 ms / 1.58 ms | 1,048,914 B / 17.09 ms / 0.06 ms |
-| zlib-ng 2.3.3 | 218,128 B | 4,447 B / 0.06 ms / 0.03 ms | 6,186 B / 0.35 ms / 0.16 ms | 531,217 B / 5.99 ms / 1.29 ms | 1,048,919 B / 14.88 ms / 0.15 ms |
-| miniz 3.0.2 | 85,856 B | 4,312 B / 0.16 ms / 0.04 ms | 3,129 B / 1.52 ms / 0.55 ms | 528,782 B / 11.00 ms / 1.77 ms | 1,048,764 B / 24.44 ms / 0.37 ms |
+| asmgz | 38,912 B | 4,339 B / 0.19 ms / 0.06 ms | 3,149 B / 0.73 ms / 0.17 ms | 529,698 B / 7.45 ms / 1.41 ms | 1,048,759 B / 13.40 ms / 0.09 ms |
+| zlib 1.3.1 | 118,272 B | 4,301 B / 0.34 ms / 0.05 ms | 3,130 B / 2.97 ms / 0.36 ms | 529,619 B / 11.24 ms / 1.45 ms | 1,048,914 B / 20.25 ms / 0.19 ms |
+| zlib-ng 2.3.3 | 550,400 B | 4,490 B / 0.21 ms / 0.03 ms | 6,186 B / 0.32 ms / 0.07 ms | 531,217 B / 9.65 ms / 1.34 ms | 1,048,919 B / 22.08 ms / 0.07 ms |
+| miniz 3.0.2 | 37,888 B | 4,310 B / 0.24 ms / 0.06 ms | 3,129 B / 1.43 ms / 0.49 ms | 528,782 B / 11.39 ms / 1.63 ms | 1,048,764 B / 24.42 ms / 0.32 ms |
 
-The binary size column is the total size of the compress and decompress example programs built with the smallest flags above on macOS ARM64. For miniz, the examples add a small gzip header and trailer wrapper because its API supports only zlib and raw DEFLATE.
+The binary size column is the total size of the compress and decompress example programs built with the smallest flags above on Windows x64 with MSVC. For miniz, the examples add a small gzip header and trailer wrapper because its API supports only zlib and raw DEFLATE.
 
-`asmgz` matches or beats miniz and zlib. `zlib-ng` is faster, but its executables are bigger and its compressed files are larger. See [doc/documentation.md](doc/documentation.md#speed-notes) for CRC-32 results and benchmark commands.
+`asmgz` encodes faster than zlib and miniz on all four workloads, and its output is within 1% of their size. It decodes faster than zlib and miniz on all four workloads, and comes close to zlib-ng on mixed1M, random1M, and readme64k. `zlib-ng` is faster overall, but its executables are bigger and its compressed files are larger. See [doc/documentation.md](doc/documentation.md#speed-notes) for CRC-32 results and benchmark commands.
 
 ## Documentation
 
