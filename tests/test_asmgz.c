@@ -6,6 +6,11 @@
 #ifndef _WIN32
 #define _GNU_SOURCE
 #include <dlfcn.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#ifndef MAP_ANONYMOUS
+#define MAP_ANONYMOUS MAP_ANON
+#endif
 #else
 #include <windows.h>
 #endif
@@ -708,6 +713,210 @@ static void test_dynamic_literal_only(void)
           "dynamic single-code length-1 literal tree (status %d, produced %zu)", r.status, r.produced);
     CHECK(zlib_gunzip(single_lit, sizeof single_lit, dec, sizeof dec, NULL, NULL) == 1,
           "zlib accepts single-code literal tree fixture");
+}
+
+/* -----| allocate an input chunk directly after a guard page */
+struct guarded_chunk {
+    uint8_t *base;
+    uint8_t *data;
+    size_t map_len;
+};
+
+static size_t test_page_size(void)
+{
+#ifdef _WIN32
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    return si.dwPageSize;
+#else
+    long p = sysconf(_SC_PAGESIZE);
+    return p > 0 ? (size_t)p : 4096;
+#endif
+}
+
+static int guarded_chunk_alloc(struct guarded_chunk *g, size_t cap)
+{
+    size_t ps = test_page_size();
+    if (cap > ps) return 0;
+#ifdef _WIN32
+    void *base = VirtualAlloc(NULL, ps * 2, MEM_RESERVE, PAGE_NOACCESS);
+    if (!base) return 0;
+    void *data = VirtualAlloc((uint8_t *)base + ps, ps, MEM_COMMIT, PAGE_READWRITE);
+    if (!data) { VirtualFree(base, 0, MEM_RELEASE); return 0; }
+    g->base = (uint8_t *)base;
+    g->data = (uint8_t *)data;
+    g->map_len = ps * 2;
+#else
+    uint8_t *base = mmap(NULL, ps * 2, PROT_READ | PROT_WRITE,
+                         MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (base == MAP_FAILED) return 0;
+    if (mprotect(base, ps, PROT_NONE) != 0) { munmap(base, ps * 2); return 0; }
+    g->base = base;
+    g->data = base + ps;
+    g->map_len = ps * 2;
+#endif
+    return 1;
+}
+
+static void guarded_chunk_free(struct guarded_chunk *g)
+{
+    if (!g->base) return;
+#ifdef _WIN32
+    VirtualFree(g->base, 0, MEM_RELEASE);
+#else
+    munmap(g->base, g->map_len);
+#endif
+    g->base = NULL;
+    g->data = NULL;
+    g->map_len = 0;
+}
+
+static uint32_t test_adler32(const uint8_t *p, size_t n)
+{
+    uint32_t a = 1, b = 0;
+    for (size_t i = 0; i < n; i++) {
+        a = (a + p[i]) % 65521u;
+        b = (b + a) % 65521u;
+    }
+    return (b << 16) | a;
+}
+
+static uint32_t test_next_rand(uint32_t *s)
+{
+    uint32_t x = *s;
+    x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+    return *s = x;
+}
+
+/* -----| split input and output at random with guarded input chunks */
+static void test_guarded_random_chunks(void)
+{
+    enum { PAYLOAD_N = 200, OUT_N = PAYLOAD_N + 2, STREAM_CAP = 1024 };
+    static uint8_t payload[PAYLOAD_N], expected[OUT_N];
+    static uint8_t raw_stream[STREAM_CAP], raw_with_tail[STREAM_CAP];
+    static uint8_t gz[STREAM_CAP], zl[STREAM_CAP], dec[OUT_N + 32];
+    static const uint8_t dyn_final[] = {
+        0x05,0xc0,0x01,0x05,0x00,0x00,0x00,0x00,0xa0,0x6d,0xfd,0x3f,0x15,0x01
+    };
+    static const int formats[] = { ASMGZ_FORMAT_GZIP, ASMGZ_FORMAT_ZLIB, ASMGZ_FORMAT_RAW };
+    static const char *const names[] = { "gzip", "zlib", "raw" };
+    static asmgz_inflate_state st;
+    const uint8_t *inputs[3];
+    size_t input_lens[3];
+    uint32_t rnd = 0x8f3a21c7u;
+
+    for (size_t i = 0; i < PAYLOAD_N; i++) payload[i] = (uint8_t)(0x20u + (i % 47u));
+    memcpy(expected, payload, PAYLOAD_N);
+    expected[PAYLOAD_N] = 'P';
+    expected[PAYLOAD_N + 1] = 'A';
+
+    memset(raw_stream, 0, sizeof raw_stream);
+    struct test_bw bw = { raw_stream, 0 };
+    test_bw_stored(&bw, 0, payload, PAYLOAD_N);
+    test_fixed_header(&bw, 0);
+    test_fixed_symbol(&bw, 'P');
+    test_fixed_symbol(&bw, 256);
+    for (size_t bi = 0; bi < 105; bi++)
+        test_bw_bits(&bw, (dyn_final[bi >> 3] >> (bi & 7)) & 1u, 1);
+    size_t rawlen = (bw.bitpos + 7) >> 3;
+    memcpy(raw_with_tail, raw_stream, rawlen);
+    static const uint8_t tail[8] = { 0xa5,0x5a,0xde,0xad,0xbe,0xef,0x11,0x22 };
+    memcpy(raw_with_tail + rawlen, tail, sizeof tail);
+
+    size_t gzlen = make_gzip_custom(raw_stream, rawlen, expected, OUT_N, 0, 0, gz, sizeof gz);
+    CHECK(gzlen > 0, "guarded fixture gzip build");
+    zl[0] = 0x78; zl[1] = 0x01;
+    memcpy(zl + 2, raw_stream, rawlen);
+    uint32_t ad = test_adler32(expected, OUT_N);
+    zl[2 + rawlen] = (uint8_t)(ad >> 24);
+    zl[3 + rawlen] = (uint8_t)(ad >> 16);
+    zl[4 + rawlen] = (uint8_t)(ad >> 8);
+    zl[5 + rawlen] = (uint8_t)ad;
+    size_t zllen = 6 + rawlen;
+
+    inputs[0] = gz; input_lens[0] = gzlen;
+    inputs[1] = zl; input_lens[1] = zllen;
+    inputs[2] = raw_with_tail; input_lens[2] = rawlen + sizeof tail;
+
+    for (int fi = 0; fi < 3; fi++) {
+        size_t used_in = 0, used_out = 0;
+        int zr = zlib_format_decompress(inputs[fi], input_lens[fi], formats[fi],
+                                        dec, sizeof dec, &used_in, &used_out);
+        CHECK(zr == 1 && used_out == OUT_N && memcmp(dec, expected, OUT_N) == 0,
+              "zlib accepts guarded fixture %s (%d, %zu/%zu)", names[fi], zr, used_in, used_out);
+    }
+
+    for (int fi = 0; fi < 3; fi++) {
+        for (int round = 0; round < 128; round++) {
+            CHECK(asmgz_inflate_init_format(&st, formats[fi]) == ASMGZ_OK,
+                  "guarded %s init", names[fi]);
+            const uint8_t *src = inputs[fi];
+            size_t src_len = input_lens[fi];
+            struct guarded_chunk chunk = { 0 };
+            const uint8_t *pin = NULL;
+            size_t ain = 0, ipos = 0, produced = 0;
+            int status = 0;
+            int ok = 1;
+            for (unsigned guard = 0; guard < 100000 && ok; guard++) {
+                if (!chunk.data) {
+                    if (ipos == src_len) {
+                        pin = NULL; ain = 0;
+                    } else {
+                        size_t rem = src_len - ipos;
+                        size_t maxc = rem < 24 ? rem : 24;
+                        size_t c = 1 + (test_next_rand(&rnd) % maxc);
+                        if (!guarded_chunk_alloc(&chunk, c)) {
+                            CHECK(0, "guarded %s alloc", names[fi]);
+                            ok = 0;
+                            break;
+                        }
+                        memcpy(chunk.data, src + ipos, c);
+                        ipos += c;
+                        pin = chunk.data;
+                        ain = c;
+                    }
+                }
+                if (produced >= sizeof dec) {
+                    CHECK(0, "guarded %s output overflow", names[fi]);
+                    ok = 0;
+                    break;
+                }
+                size_t room = sizeof dec - produced;
+                size_t omax = room < 24 ? room : 24;
+                size_t oc = 1 + (test_next_rand(&rnd) % omax);
+                uint8_t *pout = dec + produced;
+                size_t aout = oc;
+                status = asmgz_inflate(&st, &pin, &ain, &pout, &aout);
+                produced = (size_t)(pout - dec);
+                if (status == ASMGZ_DONE) break;
+                if (status < 0) break;
+                if (status != ASMGZ_NEED_INPUT && status != ASMGZ_NEED_OUTPUT) break;
+                if (status == ASMGZ_NEED_INPUT) {
+                    if (ain != 0) {
+                        CHECK(0, "guarded %s NEED_INPUT kept %zu bytes", names[fi], ain);
+                        ok = 0;
+                        break;
+                    }
+                    guarded_chunk_free(&chunk);
+                    pin = NULL;
+                } else if (ain == 0) {
+                    guarded_chunk_free(&chunk);
+                    pin = NULL;
+                }
+                if (status == ASMGZ_NEED_INPUT && !chunk.data && ipos == src_len) {
+                    status = ASMGZ_NEED_INPUT;
+                    break;
+                }
+            }
+            guarded_chunk_free(&chunk);
+            CHECK(ok && status == ASMGZ_DONE && produced == OUT_N &&
+                  memcmp(dec, expected, OUT_N) == 0,
+                  "guarded random chunks %s round %d status %d produced %zu",
+                  names[fi], round, status, produced);
+            if (!ok || status != ASMGZ_DONE) break;
+        }
+    }
+    printf("  guarded random input/output chunks gzip/zlib/raw ok\n");
 }
 
 /* -----| check dynamic encoder output and chunking */
@@ -1637,6 +1846,7 @@ int main(void)
     test_headers_and_errors(data, hn, payload, MAXN * 2, gz, big_cap, dec);
 
     test_dynamic_literal_only();
+    test_guarded_random_chunks();
 
     fill_pattern(data, 5000, 0);
     test_crc32(data, 5000);
