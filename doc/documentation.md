@@ -196,7 +196,7 @@ uint32_t asmgz_crc32_update(uint32_t crc, const uint8_t *data, size_t len);
 Stream state is caller-owned. There is no heap allocation. Targets that detect CRC support at run time keep one 4-byte cached CRC feature flag in `.bss`. macOS and iOS ARM64 always use PMULL, and fallback builds have no detection code, so they have no flag.
 
 - `asmgz_deflate_state`: 207,240 bytes on 64-bit targets, 207,224 bytes on `linux-i686` and `win32`.
-- `asmgz_inflate_state`: 35,448 bytes on 64-bit targets, 35,428 bytes on `linux-i686` and `win32`.
+- `asmgz_inflate_state`: 40,056 bytes on 64-bit targets, 40,036 bytes on `linux-i686` and `win32`.
 
 Use `sizeof` in your program and recompile after an update.
 
@@ -222,17 +222,17 @@ Run `./tests/bench.sh` on Linux x86-64, Linux i686, Linux ARM64, macOS ARM64, or
 
 Run `./tests/bench.sh` on Linux x86-64, Linux i686, Linux ARM64, macOS ARM64, or Android ARM64, or run `tests\bench.bat` on Windows, to download zlib 1.3.1, zlib-ng 2.3.3, and miniz 3.0.2 into a temporary build directory, compile all three, and print an encode/decode table for `asmgz`, zlib, zlib-ng, and miniz, plus a CRC-32 table for 64 B, 256 B, and 4 KB buffers. `bench.sh` needs `cc`, `make`, `ar`, `tar`, `unzip`, and `curl` or `wget`. `bench.bat` needs an MSVC developer prompt for the selected target plus `cmake`, `curl`, and `tar`.
 
-The results below were measured on macOS ARM64 (Apple Silicon, native build) for `macos-arm64` with `./tests/bench.sh` and zlib 1.3.1 / zlib-ng 2.3.3 / miniz 3.0.2 (1 MB buffers except the 64 KB text row, gzip framing included; `asmgz_deflate_init` / `asmgz_inflate_init` included). These numbers are from one machine. Results can differ on other systems.
+The results below were measured on Intel Core Ultra 5 125U (Windows x64, native `win64` build) with `tests\bench.bat --target=win64` and zlib 1.3.1 / zlib-ng 2.3.3 / miniz 3.0.2 (1 MB buffers except the 64 KB text row, gzip framing included; `asmgz_deflate_init` / `asmgz_inflate_init` included). These numbers are from one machine. Results can differ on other systems.
 
 ### Encoding and decoding speed 
 Sizes are bytes; times are encode/decode in ms.
 
 | Workload | asmgz | zlib 1.3.1 | zlib-ng 2.3.3 | miniz 3.0.2 |
 |---|---:|---:|---:|---:|
-| readme64k | 4,316 / 0.10 / 0.06 | 4,303 / 0.15 / 0.03 | 4,447 / 0.06 / 0.03 | 4,312 / 0.16 / 0.04 |
-| repeat1M | 3,149 / 0.76 / 0.14 | 3,130 / 1.57 / 0.25 | 6,186 / 0.35 / 0.16 | 3,129 / 1.52 / 0.55 |
-| mixed1M | 529,698 / 7.41 / 1.69 | 529,619 / 8.80 / 1.58 | 531,217 / 5.99 / 1.29 | 528,782 / 11.00 / 1.77 |
-| random1M | 1,048,759 / 11.74 / 0.13 | 1,048,914 / 17.09 / 0.06 | 1,048,919 / 14.88 / 0.15 | 1,048,764 / 24.44 / 0.37 |
+| readme64k | 4,339 / 0.19 / 0.06 | 4,301 / 0.34 / 0.05 | 4,490 / 0.21 / 0.03 | 4,310 / 0.24 / 0.06 |
+| repeat1M | 3,149 / 0.73 / 0.17 | 3,130 / 2.97 / 0.36 | 6,186 / 0.32 / 0.07 | 3,129 / 1.43 / 0.49 |
+| mixed1M | 529,698 / 7.45 / 1.41 | 529,619 / 11.24 / 1.45 | 531,217 / 9.65 / 1.34 | 528,782 / 11.39 / 1.63 |
+| random1M | 1,048,759 / 13.40 / 0.09 | 1,048,914 / 20.25 / 0.19 | 1,048,919 / 22.08 / 0.07 | 1,048,764 / 24.42 / 0.32 |
 
 The comparison uses zlib 1.3.1 level 6, zlib-ng 2.3.3 level 6, and miniz 3.0.2 raw DEFLATE. 
 `asmgz` encodes faster than zlib and miniz on all four tested workloads, with output within 1% of their size. Decode speed varies by workload.
@@ -244,20 +244,20 @@ CRC-32 throughput on a hot buffer (MB/s, higher is faster):
 
 | Library | 64 B | 256 B | 4,096 B |
 |---|---:|---:|---:|
-| asmgz | 3,396.5 | 9,808.8 | 23,638.4 |
-| zlib 1.3.1 | 7,349.2 | 7,792.6 | 7,972.8 |
-| zlib-ng 2.3.3 | 7,292.1 | 7,825.0 | 7,967.9 |
-| miniz 3.0.2 | 397.6 | 398.8 | 396.3 |
+| asmgz | 5,886.6 | 16,357.8 | 32,067.1 |
+| zlib 1.3.1 | 1,449.6 | 2,887.6 | 5,578.5 |
+| zlib-ng 2.3.3 | 5,197.1 | 15,143.3 | 30,063.1 |
+| miniz 3.0.2 | 568.3 | 552.9 | 542.5 |
 
 `asmgz` time per call (ns/call, lower is faster):
 
 | Size | ns/call |
 |---:|---:|
-| 64 B | 17.97 |
-| 256 B | 24.89 |
-| 4,096 B | 165.25 |
+| 64 B | 10.37 |
+| 256 B | 14.92 |
+| 4,096 B | 121.81 |
 
-`asmgz` CRC-32 scales better than zlib and zlib-ng: it is slower at 64 bytes, but the larger the buffer, the more `asmgz` gains. It is much faster than miniz at all sizes.
+`asmgz` CRC-32 is faster than zlib, zlib-ng, and miniz at all three sizes, and the gap grows with buffer size. It is much faster than miniz at all sizes.
 
 ## License
 

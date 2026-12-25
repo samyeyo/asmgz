@@ -60,7 +60,7 @@ The public header is `src/asmgz.h`. Pass `-Isrc` when you compile your program, 
 The state structures are large. Allocate them as `static` objects or on the heap. Do not put them on a small stack.
 
 - `asmgz_deflate_state` is 207,240 bytes on 64-bit targets.
-- `asmgz_inflate_state` is 35,448 bytes on 64-bit targets.
+- `asmgz_inflate_state` is 40,056 bytes on 64-bit targets.
 
 ## 4. Compress data
 
@@ -184,16 +184,16 @@ Windows ARM64 with the MSVC toolchain (from an ARM64 MSVC developer prompt):
 
 ```bat
 build.bat --target=winarm64
-cl /nologo /O2 /Isrc examples\compress.c build\winarm64\libasmgz.lib /Fe:compress.exe
-cl /nologo /O2 /Isrc examples\decompress.c build\winarm64\libasmgz.lib /Fe:decompress.exe
+cl /nologo /O1 /Os /GL /GS- /GR- /Gy /Gw /MD /Isrc examples\compress.c build\winarm64\libasmgz.lib /Fe:compress.exe /link /LTCG /OPT:REF /OPT:ICF
+cl /nologo /O1 /Os /GL /GS- /GR- /Gy /Gw /MD /Isrc examples\decompress.c build\winarm64\libasmgz.lib /Fe:decompress.exe /link /LTCG /OPT:REF /OPT:ICF
 ```
 
 Windows x64 with MSVC (from an x64 MSVC developer prompt):
 
 ```bat
 build.bat --target=win64 --toolchain=msvc
-cl /nologo /O2 /Isrc examples\compress.c build\win64\libasmgz.lib /Fe:compress.exe
-cl /nologo /O2 /Isrc examples\decompress.c build\win64\libasmgz.lib /Fe:decompress.exe
+cl /nologo /O1 /Os /GL /GS- /GR- /Gy /Gw /MD /Isrc examples\compress.c build\win64\libasmgz.lib /Fe:compress.exe /link /LTCG /OPT:REF /OPT:ICF
+cl /nologo /O1 /Os /GL /GS- /GR- /Gy /Gw /MD /Isrc examples\decompress.c build\win64\libasmgz.lib /Fe:decompress.exe /link /LTCG /OPT:REF /OPT:ICF
 ```
 
 For Windows x86 with MSVC, use an x86 developer prompt and `build.bat --target=win32 --toolchain=msvc`.
