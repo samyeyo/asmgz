@@ -40,8 +40,10 @@ esac
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 BUILD="${ASMGZ_BENCH_DIR:-${TMPDIR:-/tmp}/asmgz-bench}/$TARGET"
 ZLIB_VER=1.3.1
+ZLIB_NG_VER=2.3.3
 MINIZ_VER=3.0.2
 ZLIB_URL="https://github.com/madler/zlib/releases/download/v${ZLIB_VER}/zlib-${ZLIB_VER}.tar.gz"
+ZLIB_NG_URL="https://github.com/zlib-ng/zlib-ng/archive/refs/tags/${ZLIB_NG_VER}.tar.gz"
 MINIZ_URL="https://github.com/richgel999/miniz/releases/download/${MINIZ_VER}/miniz-${MINIZ_VER}.zip"
 CC=${CC:-cc}
 JOBS=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}
@@ -73,8 +75,10 @@ download() {
 
 mkdir -p "$BUILD"
 ZLIB_TGZ="$BUILD/zlib-${ZLIB_VER}.tar.gz"
+ZLIB_NG_TGZ="$BUILD/zlib-ng-${ZLIB_NG_VER}.tar.gz"
 MINIZ_ZIP="$BUILD/miniz-${MINIZ_VER}.zip"
 download "$ZLIB_URL" "$ZLIB_TGZ"
+download "$ZLIB_NG_URL" "$ZLIB_NG_TGZ"
 download "$MINIZ_URL" "$MINIZ_ZIP"
 
 ZLIB_DIR="$BUILD/zlib-${ZLIB_VER}"
@@ -87,6 +91,19 @@ if [ ! -f "$ZLIB_DIR/libz.a" ]; then
             ./configure --static >/dev/null && make -j"$JOBS" libz.a >/dev/null)
     else
         (cd "$ZLIB_DIR" && ./configure --static >/dev/null && make -j"$JOBS" libz.a >/dev/null)
+    fi
+fi
+
+ZLIB_NG_DIR="$BUILD/zlib-ng-${ZLIB_NG_VER}"
+if [ ! -f "$ZLIB_NG_DIR/libz-ng.a" ] || [ ! -f "$ZLIB_NG_DIR/zlib-ng.h" ]; then
+    echo "Building zlib-ng ${ZLIB_NG_VER}" >&2
+    rm -rf "$ZLIB_NG_DIR"
+    tar -xzf "$ZLIB_NG_TGZ" -C "$BUILD"
+    if [ -n "$BENCH_CFLAGS" ]; then
+        (cd "$ZLIB_NG_DIR" && CFLAGS="$BENCH_CFLAGS" LDFLAGS="$BENCH_CFLAGS" \
+            ./configure --static >/dev/null && make -j"$JOBS" libz-ng.a >/dev/null)
+    else
+        (cd "$ZLIB_NG_DIR" && ./configure --static >/dev/null && make -j"$JOBS" libz-ng.a >/dev/null)
     fi
 fi
 
@@ -105,9 +122,9 @@ echo "Building asmgz ($TARGET)" >&2
 
 BENCH_BIN="$BUILD/bench_asmgz"
 echo "Compiling benchmark" >&2
-$CC $BENCH_CFLAGS -O2 -I"$ROOT/src" -I"$ZLIB_DIR" -I"$MINIZ_DIR" \
-    "$ROOT/tests/bench.c" "$ROOT/build/$TARGET/libasmgz.a" "$MINIZ_DIR/miniz.o" "$ZLIB_DIR/libz.a" \
-    -o "$BENCH_BIN"
+$CC $BENCH_CFLAGS -O2 -I"$ROOT/src" -I"$ZLIB_DIR" -I"$ZLIB_NG_DIR" -I"$MINIZ_DIR" \
+    "$ROOT/tests/bench.c" "$ROOT/tests/bench_zlibng.c" "$ROOT/build/$TARGET/libasmgz.a" \
+    "$MINIZ_DIR/miniz.o" "$ZLIB_DIR/libz.a" "$ZLIB_NG_DIR/libz-ng.a" -o "$BENCH_BIN"
 
 echo "Running benchmark" >&2
 cd "$ROOT"

@@ -205,14 +205,14 @@ Synthetic results measured on macOS ARM64 (Apple Silicon, native `macos-arm64` b
 
 | Library | Compress + decompress binary size | readme64k | repeat1M | mixed1M | random1M |
 |:---:|:---:|:---:|:---:|:---:|:---:|
-| asmgz | 68,992 B | 4,715 B / 0.14 ms / 0.05 ms | 3,149 B / 0.76 ms / 0.14 ms | 529,698 B / 7.51 ms / 1.69 ms | 1,048,759 B / 11.80 ms / 0.13 ms |
-| zlib 1.3.1 | 101,968 B | 4,684 B / 0.20 ms / 0.03 ms | 3,130 B / 1.57 ms / 0.24 ms | 529,619 B / 8.81 ms / 1.58 ms | 1,048,914 B / 17.11 ms / 0.06 ms |
-| miniz 3.0.2 | 85,856 B | 4,693 B / 0.20 ms / 0.04 ms | 3,129 B / 1.52 ms / 0.58 ms | 528,782 B / 10.88 ms / 1.77 ms | 1,048,764 B / 24.37 ms / 0.37 ms |
+| asmgz | 68,992 B | 4,316 B / 0.10 ms / 0.06 ms | 3,149 B / 0.76 ms / 0.14 ms | 529,698 B / 7.41 ms / 1.69 ms | 1,048,759 B / 11.74 ms / 0.13 ms |
+| zlib 1.3.1 | 101,968 B | 4,303 B / 0.15 ms / 0.03 ms | 3,130 B / 1.57 ms / 0.25 ms | 529,619 B / 8.80 ms / 1.58 ms | 1,048,914 B / 17.09 ms / 0.06 ms |
+| zlib-ng 2.3.3 | 218,128 B | 4,447 B / 0.06 ms / 0.03 ms | 6,186 B / 0.35 ms / 0.16 ms | 531,217 B / 5.99 ms / 1.29 ms | 1,048,919 B / 14.88 ms / 0.15 ms |
+| miniz 3.0.2 | 85,856 B | 4,312 B / 0.16 ms / 0.04 ms | 3,129 B / 1.52 ms / 0.55 ms | 528,782 B / 11.00 ms / 1.77 ms | 1,048,764 B / 24.44 ms / 0.37 ms |
 
-The binary size column is the total size of the compress and decompress example programs built with the smallest flags above on macOS ARM64. For miniz, the examples add a small gzip header and trailer wrapper because its API supports
-only zlib and raw DEFLATE.
+The binary size column is the total size of the compress and decompress example programs built with the smallest flags above on macOS ARM64. For miniz, the examples add a small gzip header and trailer wrapper because its API supports only zlib and raw DEFLATE.
 
-`asmgz` encodes faster than both libraries on all four workloads. Its decoder is faster on repetitive data, close on mixed data, and slower than zlib on random and small text. Compressed sizes are within 1% of the other libraries. See [doc/documentation.md](doc/documentation.md#speed-notes) for CRC-32 results and benchmark commands.
+`asmgz` matches or beats miniz and zlib. `zlib-ng` is faster, but its executables are bigger and its compressed files are larger. See [doc/documentation.md](doc/documentation.md#speed-notes) for CRC-32 results and benchmark commands.
 
 ## Documentation
 

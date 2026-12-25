@@ -63,13 +63,18 @@ if defined ASMGZ_BENCH_DIR (
     set "BENCH_DIR=%ROOT%\build\bench-%TARGET_ARG%"
 )
 set "ZLIB_VER=1.3.1"
+set "ZLIB_NG_VER=2.3.3"
 set "MINIZ_VER=3.0.2"
 set "ZLIB_URL=https://github.com/madler/zlib/releases/download/v%ZLIB_VER%/zlib-%ZLIB_VER%.tar.gz"
+set "ZLIB_NG_URL=https://github.com/zlib-ng/zlib-ng/archive/refs/tags/%ZLIB_NG_VER%.tar.gz"
 set "MINIZ_URL=https://github.com/richgel999/miniz/releases/download/%MINIZ_VER%/miniz-%MINIZ_VER%.zip"
 set "ZLIB_TGZ=%BENCH_DIR%\zlib-%ZLIB_VER%.tar.gz"
+set "ZLIB_NG_TGZ=%BENCH_DIR%\zlib-ng-%ZLIB_NG_VER%.tar.gz"
 set "MINIZ_ZIP=%BENCH_DIR%\miniz-%MINIZ_VER%.zip"
 set "ZLIB_DIR=%BENCH_DIR%\zlib-%ZLIB_VER%"
 set "ZLIB_BUILD=%BENCH_DIR%\zbuild"
+set "ZLIB_NG_DIR=%BENCH_DIR%\zlib-ng-%ZLIB_NG_VER%"
+set "ZLIB_NG_BUILD=%BENCH_DIR%\zngbuild"
 set "MINIZ_DIR=%BENCH_DIR%\miniz-%MINIZ_VER%"
 
 call :need_tool cl.exe || exit /b 1
@@ -87,6 +92,12 @@ if not exist "%ZLIB_TGZ%" (
     curl -fsSL --retry 3 -o "%ZLIB_TGZ%.part" "%ZLIB_URL%"
     if errorlevel 1 goto error_download
     move /y "%ZLIB_TGZ%.part" "%ZLIB_TGZ%" >nul
+)
+if not exist "%ZLIB_NG_TGZ%" (
+    echo Downloading %ZLIB_NG_URL%
+    curl -fsSL --retry 3 -o "%ZLIB_NG_TGZ%.part" "%ZLIB_NG_URL%"
+    if errorlevel 1 goto error_download
+    move /y "%ZLIB_NG_TGZ%.part" "%ZLIB_NG_TGZ%" >nul
 )
 if not exist "%MINIZ_ZIP%" (
     echo Downloading %MINIZ_URL%
@@ -110,6 +121,21 @@ if not exist "%ZLIB_BUILD%\Release\zlibstatic.lib" (
     if errorlevel 1 exit /b 1
 )
 
+if not exist "%ZLIB_NG_DIR%\zlib-ng.h.in" (
+    if exist "%ZLIB_NG_DIR%" rmdir /s /q "%ZLIB_NG_DIR%"
+    tar -xzf "%ZLIB_NG_TGZ%" -C "%BENCH_DIR%"
+    if errorlevel 1 exit /b 1
+)
+
+if not exist "%ZLIB_NG_BUILD%\Release\zlibstatic.lib" (
+    echo Building zlib-ng %ZLIB_NG_VER%
+    if exist "%ZLIB_NG_BUILD%" rmdir /s /q "%ZLIB_NG_BUILD%"
+    cmake -S "%ZLIB_NG_DIR%" -B "%ZLIB_NG_BUILD%" -A %CMAKE_ARCH% -DZLIB_COMPAT=OFF -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF
+    if errorlevel 1 exit /b 1
+    cmake --build "%ZLIB_NG_BUILD%" --config Release
+    if errorlevel 1 exit /b 1
+)
+
 if not exist "%MINIZ_DIR%\miniz.h" (
     if exist "%MINIZ_DIR%" rmdir /s /q "%MINIZ_DIR%"
     mkdir "%MINIZ_DIR%"
@@ -130,7 +156,7 @@ if errorlevel 1 exit /b 1
 
 set "BENCH_BIN=%BENCH_DIR%\bench_asmgz.exe"
 echo Compiling benchmark
-cl /nologo /O2 /std:c11 /I"%ROOT%\src" /I"%ZLIB_DIR%" /I"%ZLIB_BUILD%" /I"%MINIZ_DIR%" "%ROOT%\tests\bench.c" "%ASMGZ_LIB%" "%MINIZ_DIR%\miniz.obj" "%ZLIB_BUILD%\Release\zlibstatic.lib" /Fe:"%BENCH_BIN%"
+cl /nologo /O2 /std:c11 /I"%ROOT%\src" /I"%ZLIB_DIR%" /I"%ZLIB_BUILD%" /I"%ZLIB_NG_BUILD%" /I"%ZLIB_NG_DIR%" /I"%MINIZ_DIR%" "%ROOT%\tests\bench.c" "%ROOT%\tests\bench_zlibng.c" "%ASMGZ_LIB%" "%MINIZ_DIR%\miniz.obj" "%ZLIB_BUILD%\Release\zlibstatic.lib" "%ZLIB_NG_BUILD%\Release\zlibstatic.lib" /Fe:"%BENCH_BIN%"
 if errorlevel 1 exit /b 1
 
 echo Running benchmark

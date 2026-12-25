@@ -22,6 +22,13 @@
 #define MINIZ_NO_STDIO
 #include "miniz.h"
 
+/* -----| zlib-ng bridge (separate translation unit) */
+size_t bench_zlibng_comp(const uint8_t *in, size_t n, uint8_t *out, size_t cap);
+int bench_zlibng_decomp(const uint8_t *in, size_t n, uint8_t *out, size_t cap,
+                        size_t *got);
+uint32_t bench_zlibng_crc32(uint32_t crc, const uint8_t *buf, uint32_t len);
+const char *bench_zlibng_version(void);
+
 /* -----| benchmark random state */
 static uint32_t rng_state = 12345;
 
@@ -169,12 +176,12 @@ struct result {
 
 /* -----| benchmark and compare one workload */
 static void run_workload(const char *name, const uint8_t *data, size_t n,
-                         uint8_t *agz, uint8_t *zgz, uint8_t *mgz,
+                         uint8_t *agz, uint8_t *zgz, uint8_t *ngz, uint8_t *mgz,
                          uint8_t *out, size_t cap, int reps)
 {
-    size_t alen = 0, zlen = 0, mlen = 0;
-    double best_a_enc = 1e9, best_z_enc = 1e9, best_m_enc = 1e9;
-    double best_a_dec = 1e9, best_z_dec = 1e9, best_m_dec = 1e9;
+    size_t alen = 0, zlen = 0, nlen = 0, mlen = 0;
+    double best_a_enc = 1e9, best_z_enc = 1e9, best_n_enc = 1e9, best_m_enc = 1e9;
+    double best_a_dec = 1e9, best_z_dec = 1e9, best_n_dec = 1e9, best_m_dec = 1e9;
 
     for (int i = 0; i < reps; i++) {
         double t0 = now();
@@ -188,10 +195,15 @@ static void run_workload(const char *name, const uint8_t *data, size_t n,
         if (t < best_z_enc) best_z_enc = t;
 
         t0 = now();
+        nlen = bench_zlibng_comp(data, n, ngz, cap);
+        t = now() - t0;
+        if (t < best_n_enc) best_n_enc = t;
+
+        t0 = now();
         mlen = miniz_comp(data, n, mgz, cap);
         t = now() - t0;
         if (t < best_m_enc) best_m_enc = t;
-        if (!alen || !zlen || !mlen) {
+        if (!alen || !zlen || !nlen || !mlen) {
             fprintf(stderr, "%s encode failed\n", name);
             exit(1);
         }
@@ -218,6 +230,15 @@ static void run_workload(const char *name, const uint8_t *data, size_t n,
         }
 
         t0 = now();
+        int r4 = bench_zlibng_decomp(ngz, nlen, out, n + 64, &got);
+        t = now() - t0;
+        if (t < best_n_dec) best_n_dec = t;
+        if (r4 || got != n || memcmp(out, data, n) != 0) {
+            fprintf(stderr, "%s zlib-ng decode failed\n", name);
+            exit(1);
+        }
+
+        t0 = now();
         int r3 = miniz_decomp(mgz, mlen, out, n + 64, &got);
         t = now() - t0;
         if (t < best_m_dec) best_m_dec = t;
@@ -228,6 +249,7 @@ static void run_workload(const char *name, const uint8_t *data, size_t n,
     }
 
     size_t zsize = zlen;
+    size_t nsize = nlen;
     size_t msize = mlen + 18;
     double mb = (double)n / (1024.0 * 1024.0);
 
@@ -241,6 +263,9 @@ static void run_workload(const char *name, const uint8_t *data, size_t n,
     printf("  %-8s %11zu %12.2f %13.1f %12.2f %13.1f\n",
            "zlib", zsize, best_z_enc * 1000.0, mb / best_z_enc,
            best_z_dec * 1000.0, mb / best_z_dec);
+    printf("  %-8s %11zu %12.2f %13.1f %12.2f %13.1f\n",
+           "zlib-ng", nsize, best_n_enc * 1000.0, mb / best_n_enc,
+           best_n_dec * 1000.0, mb / best_n_dec);
     printf("  %-8s %11zu %12.2f %13.1f %12.2f %13.1f\n",
            "miniz", msize, best_m_enc * 1000.0, mb / best_m_enc,
            best_m_dec * 1000.0, mb / best_m_dec);
@@ -266,21 +291,23 @@ static void run_crc_benchmark(void)
     }
 
     printf("\nCRC-32 (hot buffer, incremental update, best of %d runs)\n", reps);
-    printf("  %-8s %14s %14s %14s %14s\n", "size", "asmgz ns/call",
-           "asmgz MB/s", "zlib MB/s", "miniz MB/s");
+    printf("  %-8s %14s %14s %14s %14s %14s\n", "size", "asmgz ns/call",
+           "asmgz MB/s", "zlib MB/s", "zlib-ng MB/s", "miniz MB/s");
     for (size_t k = 0; k < sizeof sizes / sizeof sizes[0]; k++) {
         size_t n = sizes[k];
         int it = iters[k];
         uint32_t check = asmgz_crc32_update(0, buf, n);
         if (check != (uint32_t)crc32(0, buf, (uInt)n) ||
+            check != bench_zlibng_crc32(0, buf, (uint32_t)n) ||
             check != (uint32_t)mz_crc32(MZ_CRC32_INIT, buf, n)) {
             fprintf(stderr, "CRC-32 mismatch at size %zu\n", n);
             exit(1);
         }
-        double best_a = 1e9, best_z = 1e9, best_m = 1e9;
+        double best_a = 1e9, best_z = 1e9, best_n = 1e9, best_m = 1e9;
         for (int r = 0; r < reps; r++) {
             uint32_t a = 0;
             uLong z = 0;
+            uint32_t ng = 0;
             mz_ulong m = 0;
             double t0 = now();
             for (int i = 0; i < it; i++) a = asmgz_crc32_update(a, buf, n);
@@ -293,17 +320,22 @@ static void run_crc_benchmark(void)
             if (t < best_z) best_z = t;
 
             t0 = now();
+            for (int i = 0; i < it; i++) ng = bench_zlibng_crc32(ng, buf, (uint32_t)n);
+            t = now() - t0;
+            if (t < best_n) best_n = t;
+
+            t0 = now();
             for (int i = 0; i < it; i++) m = mz_crc32(m, buf, n);
             t = now() - t0;
             if (t < best_m) best_m = t;
-            if (a != (uint32_t)z || a != (uint32_t)m) {
+            if (a != (uint32_t)z || a != ng || a != (uint32_t)m) {
                 fprintf(stderr, "CRC-32 mismatch at size %zu\n", n);
                 exit(1);
             }
         }
         double mb = ((double)n * it) / (1024.0 * 1024.0);
-        printf("  %-8zu %14.2f %14.1f %14.1f %14.1f\n", n,
-               best_a * 1e9 / it, mb / best_a, mb / best_z, mb / best_m);
+        printf("  %-8zu %14.2f %14.1f %14.1f %14.1f %14.1f\n", n,
+               best_a * 1e9 / it, mb / best_a, mb / best_z, mb / best_n, mb / best_m);
     }
     free(buf);
 }
@@ -324,9 +356,10 @@ int main(int argc, char **argv)
     uint8_t *txt = (uint8_t *)malloc(R);
     uint8_t *agz = (uint8_t *)malloc(cap);
     uint8_t *zgz = (uint8_t *)malloc(cap);
+    uint8_t *ngz = (uint8_t *)malloc(cap);
     uint8_t *mgz = (uint8_t *)malloc(cap);
     uint8_t *out = (uint8_t *)malloc(N + 4096);
-    if (!rep || !rnd || !mix || !txt || !agz || !zgz || !mgz || !out) {
+    if (!rep || !rnd || !mix || !txt || !agz || !zgz || !ngz || !mgz || !out) {
         fprintf(stderr, "out of memory\n");
         return 2;
     }
@@ -357,17 +390,17 @@ int main(int argc, char **argv)
     for (size_t i = rd; i < R; i++)
         txt[i] = txt[i % rd];
 
-    printf("asmgz vs zlib %s vs miniz %s (MZ_VERSION %s)\n",
-           zlibVersion(), miniz_release, mz_version());
-    printf("levels: asmgz default (9), zlib 6 gzip, miniz 6 raw DEFLATE\n");
+    printf("asmgz vs zlib %s vs zlib-ng %s vs miniz %s (MZ_VERSION %s)\n",
+           zlibVersion(), bench_zlibng_version(), miniz_release, mz_version());
+    printf("levels: asmgz default (9), zlib 6 gzip, zlib-ng 6 gzip, miniz 6 raw DEFLATE\n");
     printf("miniz size includes 18 bytes of gzip framing; decode is each library's own stream\n");
     printf("best of %d runs; times include init/end; timings depend on this machine\n",
            reps);
 
-    run_workload("repeat1M", rep, N, agz, zgz, mgz, out, cap, reps);
-    run_workload("mixed1M", mix, N, agz, zgz, mgz, out, cap, reps);
-    run_workload("random1M", rnd, N, agz, zgz, mgz, out, cap, reps);
-    run_workload("readme64k", txt, R, agz, zgz, mgz, out, cap, reps);
+    run_workload("repeat1M", rep, N, agz, zgz, ngz, mgz, out, cap, reps);
+    run_workload("mixed1M", mix, N, agz, zgz, ngz, mgz, out, cap, reps);
+    run_workload("random1M", rnd, N, agz, zgz, ngz, mgz, out, cap, reps);
+    run_workload("readme64k", txt, R, agz, zgz, ngz, mgz, out, cap, reps);
     run_crc_benchmark();
 
     free(rep);
@@ -376,6 +409,7 @@ int main(int argc, char **argv)
     free(txt);
     free(agz);
     free(zgz);
+    free(ngz);
     free(mgz);
     free(out);
     return 0;
