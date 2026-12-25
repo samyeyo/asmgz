@@ -127,7 +127,7 @@ if not exist "%ZLIB_NG_DIR%\zlib-ng.h.in" (
     if errorlevel 1 exit /b 1
 )
 
-if not exist "%ZLIB_NG_BUILD%\Release\zlibstatic.lib" (
+if not exist "%ZLIB_NG_BUILD%\Release\zlibstatic-ng.lib" (
     echo Building zlib-ng %ZLIB_NG_VER%
     if exist "%ZLIB_NG_BUILD%" rmdir /s /q "%ZLIB_NG_BUILD%"
     cmake -S "%ZLIB_NG_DIR%" -B "%ZLIB_NG_BUILD%" -A %CMAKE_ARCH% -DZLIB_COMPAT=OFF -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF
@@ -156,7 +156,7 @@ if errorlevel 1 exit /b 1
 
 set "BENCH_BIN=%BENCH_DIR%\bench_asmgz.exe"
 echo Compiling benchmark
-cl /nologo /O2 /std:c11 /I"%ROOT%\src" /I"%ZLIB_DIR%" /I"%ZLIB_BUILD%" /I"%ZLIB_NG_BUILD%" /I"%ZLIB_NG_DIR%" /I"%MINIZ_DIR%" "%ROOT%\tests\bench.c" "%ROOT%\tests\bench_zlibng.c" "%ASMGZ_LIB%" "%MINIZ_DIR%\miniz.obj" "%ZLIB_BUILD%\Release\zlibstatic.lib" "%ZLIB_NG_BUILD%\Release\zlibstatic.lib" /Fe:"%BENCH_BIN%"
+cl /nologo /O2 /std:c11 /I"%ROOT%\src" /I"%ZLIB_DIR%" /I"%ZLIB_BUILD%" /I"%ZLIB_NG_BUILD%" /I"%ZLIB_NG_DIR%" /I"%MINIZ_DIR%" "%ROOT%\tests\bench.c" "%ROOT%\tests\bench_zlibng.c" "%ASMGZ_LIB%" "%MINIZ_DIR%\miniz.obj" "%ZLIB_BUILD%\Release\zlibstatic.lib" "%ZLIB_NG_BUILD%\Release\zlibstatic-ng.lib" /Fe:"%BENCH_BIN%"
 if errorlevel 1 exit /b 1
 
 echo Running benchmark
