@@ -2162,18 +2162,25 @@ asmgz_inflate:
     shr eax, cl
     mov dword ptr [ebx + I_BITBUF], eax
     sub dword ptr [ebx + I_BITCNT], ecx
+    cmp dword ptr [ebx + I_FORMAT], FMT_RAW
+    jne .Ltr_not_raw
     mov ecx, dword ptr [ebx + I_BITCNT]
     shr ecx, 3
     jz .Ltr_rewind_done
-    sub dword ptr [ebx + I_INPTR], ecx
-    add dword ptr [ebx + I_INLEFT], ecx
+    mov eax, dword ptr [esp + 100]
+    mov eax, dword ptr [eax]
+    mov edx, dword ptr [ebx + I_INLEFT]
+    sub eax, edx
+    cmp ecx, eax
+    cmovb eax, ecx
+    test eax, eax
+    jz .Ltr_rewind_done
+    sub dword ptr [ebx + I_INPTR], eax
+    add dword ptr [ebx + I_INLEFT], eax
+.Ltr_rewind_done:
     xor eax, eax
     mov dword ptr [ebx + I_BITBUF], eax
     mov dword ptr [ebx + I_BITCNT], eax
-.Ltr_rewind_done:
-    mov eax, dword ptr [ebx + I_FORMAT]
-    cmp eax, FMT_RAW
-    jne .Ltr_not_raw
     mov dword ptr [ebx + I_PHASE], PH_DONE
     jmp .Linf_ret_done
 .Ltr_not_raw:

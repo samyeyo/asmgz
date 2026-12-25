@@ -2051,20 +2051,26 @@ SYM(asmgz_inflate):
     LDR32 w2, x19, I_BITCNT
     sub w2, w2, w1
     STR32 w2, x19, I_BITCNT
-    lsr w3, w2, #3
-    cbz w3, .Ltr_rewind_done
-    LDR64 x4, x19, I_INPTR
-    sub x4, x4, x3
-    STR64 x4, x19, I_INPTR
-    LDR64 x5, x19, I_INLEFT
-    add x5, x5, x3
-    STR64 x5, x19, I_INLEFT
-    STR32 wzr, x19, I_BITBUF
-    STR32 wzr, x19, I_BITCNT
-.Ltr_rewind_done:
     LDR32 w0, x19, I_FORMAT
     cmp w0, #FMT_RAW
     b.ne .Ltr_not_raw
+    lsr w3, w2, #3
+    cbz w3, .Ltr_rewind_done
+    ldr x6, [sp, #136]
+    ldr x6, [x6]
+    LDR64 x5, x19, I_INLEFT
+    sub x6, x6, x5
+    cmp x3, x6
+    csel x3, x3, x6, lo
+    cbz x3, .Ltr_rewind_done
+    LDR64 x4, x19, I_INPTR
+    sub x4, x4, x3
+    STR64 x4, x19, I_INPTR
+    add x5, x5, x3
+    STR64 x5, x19, I_INLEFT
+.Ltr_rewind_done:
+    STR32 wzr, x19, I_BITBUF
+    STR32 wzr, x19, I_BITCNT
     mov w0, #PH_DONE
     STR32 w0, x19, I_PHASE
     b .Linf_ret_done

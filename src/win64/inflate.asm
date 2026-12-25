@@ -2002,20 +2002,27 @@ L_phi_tr_align:
     shr eax, cl
     mov dword ptr [rbx + I_BITBUF], eax
     sub dword ptr [rbx + I_BITCNT], ecx
+    cmp dword ptr [rbx + I_FORMAT], FMT_RAW
+    jne L_tr_not_raw
     mov ecx, dword ptr [rbx + I_BITCNT]
     shr ecx, 3
     jz L_tr_rewind_done
+    mov rax, qword ptr [rsp + 40]
+    mov rax, qword ptr [rax]
+    mov rdx, qword ptr [rbx + I_INLEFT]
+    sub rax, rdx
+    cmp rcx, rax
+    cmovb rax, rcx
+    test rax, rax
+    jz L_tr_rewind_done
     mov rdx, qword ptr [rbx + I_INPTR]
-    sub rdx, rcx
+    sub rdx, rax
     mov qword ptr [rbx + I_INPTR], rdx
-    add qword ptr [rbx + I_INLEFT], rcx
+    add qword ptr [rbx + I_INLEFT], rax
+L_tr_rewind_done:
     xor eax, eax
     mov dword ptr [rbx + I_BITBUF], eax
     mov dword ptr [rbx + I_BITCNT], eax
-L_tr_rewind_done:
-    mov eax, dword ptr [rbx + I_FORMAT]
-    cmp eax, FMT_RAW
-    jne L_tr_not_raw
     mov dword ptr [rbx + I_PHASE], PH_DONE
     jmp L_inf_ret_done
 L_tr_not_raw:
