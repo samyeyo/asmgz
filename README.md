@@ -13,8 +13,6 @@ Tiny pure-assembly compression library
 <img src="https://img.shields.io/badge/iOS-AF52DE?style=flat&logo=apple&logoColor=white" alt="iOS">
 <img src="https://img.shields.io/badge/Android-3DDC84?style=flat&logo=android&logoColor=white" alt="Android">
 <img src="https://img.shields.io/badge/Windows-0078D6?style=flat&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZiI%2BPHBhdGggZD0iTTAgMy41IDEwLjUgMnY5LjVIMHpNMTIgMS44IDI0IDB2MTEuNUgxMnpNMCAxM2gxMC41djkuNUwwIDIxek0xMiAxM2gxMnYxMS41TDEyIDIyLjd6Ii8%2BPC9zdmc%2B&logoColor=white" alt="Windows">
-</p>
-<p align="center">
 <img src="https://img.shields.io/badge/x86--64-0071C5?style=flat&logo=intel&logoColor=white" alt="x86-64">
 <img src="https://img.shields.io/badge/x86--32-0071C5?style=flat&logo=intel&logoColor=white" alt="x86 32-bit">
 <img src="https://img.shields.io/badge/ARM64-0091BD?style=flat&logo=arm&logoColor=white" alt="ARM64">
