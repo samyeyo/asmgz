@@ -234,7 +234,9 @@ Sizes are bytes; times are encode/decode in ms.
 | mixed1M | 529,698 / 7.41 / 1.69 | 529,619 / 8.80 / 1.58 | 531,217 / 5.99 / 1.29 | 528,782 / 11.00 / 1.77 |
 | random1M | 1,048,759 / 11.74 / 0.13 | 1,048,914 / 17.09 / 0.06 | 1,048,919 / 14.88 / 0.15 | 1,048,764 / 24.44 / 0.37 |
 
-The comparison uses zlib 1.3.1 level 6, zlib-ng 2.3.3 level 6, and miniz 3.0.2 raw DEFLATE. `asmgz` matches or beats miniz and zlib. `zlib-ng` is faster on most rows, but its files are larger on repeated data and small text. The `readme64k` row uses `README.md` as its input, so its size depends on the README file.
+The comparison uses zlib 1.3.1 level 6, zlib-ng 2.3.3 level 6, and miniz 3.0.2 raw DEFLATE. 
+`asmgz` encodes faster than zlib and miniz on all four tested workloads, with output within 1% of their size. Decode speed varies by workload.
+Compared with zlib-ng level 6, asmgz produced output that was no larger on all four workloads, and much smaller on repetitive data. zlib-ng encoded faster on three of them.
 
 ### CRC-32 speed
 
